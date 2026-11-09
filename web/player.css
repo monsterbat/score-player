@@ -449,7 +449,24 @@ dialog h2 { padding-right: 36px; }
 }
 .fretboard-wrap[hidden] { display: none; }
 
-.fretboard svg { display: block; width: 100%; max-height: 130px; }
+/* 指板上方那一排:左邊是說明,右邊是兩組切換(吉他/薩克斯風、數字/音名) */
+.fretboard-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; margin-bottom: 4px; }
+.fretboard-caption { flex: 1 1 200px; min-width: 0; color: var(--muted); font-size: 12px; }
+.segment-small .seg { padding: 3px 10px; font-size: 12px; }
+.fretboard-key { color: var(--ink); font-size: 13px; white-space: nowrap; }
+.fretboard-key b { margin-right: 6px; }
+
+/* 五度圈 */
+.circle-chart svg { display: block; width: min(360px, 100%); margin: 4px auto 8px; }
+.circle-chart .cof-slot { cursor: pointer; }
+.circle-chart .cof-slot:hover { stroke: var(--ink); }
+.circle-info { margin: 0 0 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel-2); font-size: 13px; }
+.circle-info p { margin: 0 0 4px; }
+.circle-info p:last-child { margin: 0; }
+.circle-info .cof-key { font-size: 14px; }
+.segment[hidden] { display: none; }
+
+.fretboard svg { display: block; width: 100%; max-height: 150px; }
 .fretboard-empty { margin: 8px 0; color: var(--muted); font-size: 12px; text-align: center; }
 
 /* 薩克斯風按鍵圖:樂器本身是直的,所以這一塊比指板高。只有薩克斯風軌才會出現。 */

@@ -27,6 +27,10 @@ const shots = {
   editor: path.join(root, "tmp", "player-editor.png"),
   fretboard: path.join(root, "tmp", "player-fretboard.png"),
   sax: path.join(root, "tmp", "player-sax.png"),
+  fretboardFret: path.join(root, "tmp", "player-fretboard-fret.png"),
+  theory: path.join(root, "tmp", "player-theory.png"),
+  circle: path.join(root, "tmp", "player-circle.png"),
+  saxOnGuitar: path.join(root, "tmp", "player-sax-on-guitar.png"),
 };
 if (!fs.existsSync(htmlPath)) throw new Error(`找不到播放器:${htmlPath}。先跑 npm run build`);
 fs.mkdirSync(path.join(root, "tmp"), { recursive: true });
@@ -36,6 +40,11 @@ const server = http.createServer((request, response) => {
   if (request.url.startsWith("/player")) {
     response.writeHead(200, { "content-type": "text/html; charset=utf-8" });
     response.end(html);
+  } else if (request.url.startsWith("/scores/")) {
+    // 給「網址帶譜進來」(?src=)測試用:只送 scores/ 底下的檔,取檔名那一段,不讓 ../ 跳出去
+    const file = path.join(root, "scores", path.basename(decodeURIComponent(request.url.slice(8))));
+    if (fs.existsSync(file)) response.writeHead(200).end(fs.readFileSync(file));
+    else response.writeHead(404).end();
   } else if (request.url === "/favicon.ico") {
     response.writeHead(204).end();  // 瀏覽器一定會要,不回它就會在主控台留一條假的錯誤
   } else {
@@ -82,6 +91,7 @@ try {
   await rendered();
   let snap = await snapshot();
   check("預設樂譜排出來了", snap.ready);
+  const snap0Title = snap.title;   // 「?src= 不開」時要退回的就是這首
 
   // 指定曲目的檢查:測試用的 Guitar Pro 曲目與它的預期值寫在 scores/expected.json。
   // 有版權的曲目不隨公開版散布;沒有這份檔時,只跑不依賴特定曲目的檢查。
@@ -382,6 +392,8 @@ try {
     await settle(500);
     let fb = await page.evaluate(() => window.scoreFretboard.getSnapshot());
     check(`指板打得開(${fb.strings} 弦)`, fb.on && fb.strings === 6, JSON.stringify(fb));
+    check(`指板預設是吉他、點上寫音名(現在 ${fb.view} / ${fb.label})`, fb.view === "guitar" && fb.label === "name",
+      JSON.stringify({ view: fb.view, label: fb.label }));
 
     await page.evaluate(() => window.scorePlayer.seekToBar(14));
     await page.click("#play");
@@ -403,6 +415,99 @@ try {
     //    要驗的是:點畫在哪一條,那一條的空弦音 + 格數,就等於這個音真正的音高。
     check(`指板的點畫在正確的弦上(${fb.rows.map((r) => `空弦 ${r.open} + ${r.fret} 格 = ${r.pitch}`).join("、") || "沒有點"})`,
       fb.rows.length > 0 && fb.rows.every((r) => r.open + r.fret === r.pitch), JSON.stringify(fb.rows));
+    // 點上寫的音名要等於那個音真正的音高(空弦不寫字,所以只比按下去的那幾個)
+    {
+      const SHARP = ["C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯", "A", "A♯", "B"];
+      const want = fb.rows.filter((r) => r.fret > 0).map((r) => SHARP[r.pitch % 12]).sort();
+      check(`指板點上寫的是音名,而且是對的(寫 ${[...fb.labels].sort().join(" ") || "沒有"} / 應該 ${want.join(" ") || "沒有"})`,
+        want.length > 0 && [...fb.labels].sort().join() === want.join(), JSON.stringify({ labels: fb.labels, want }));
+      await page.click('[data-fb-label="fret"]');
+      const asFret = await page.evaluate(() => window.scoreFretboard.getSnapshot());
+      const wantFret = asFret.rows.filter((r) => r.fret > 0).map((r) => String(r.fret)).sort();
+      check(`切成數字,點上改寫第幾格(寫 ${[...asFret.labels].sort().join(" ")})`,
+        asFret.label === "fret" && [...asFret.labels].sort().join() === wantFret.join(), JSON.stringify(asFret.labels));
+      await page.screenshot({ path: shots.fretboardFret });
+      await page.click('[data-fb-label="name"]');
+      const saved = await page.evaluate(() => localStorage.getItem("scorePlayerFretboardMode"));
+      check(`吉他/薩克斯風、數字/音名的選擇會記住(${saved})`, saved === JSON.stringify({ view: "guitar", label: "name", scale: true }), saved);
+    }
+
+    // ── 樂理:調號、音階、這一小節會彈到的音 ──
+    {
+      const t = await page.evaluate(() => window.scoreFretboard.getSnapshot());
+      check(`指板上方寫出調號升哪幾個音(${t.keyText})`,
+        t.keyText.includes("E 大調") && t.keyText.includes("F♯ C♯ G♯ D♯"), t.keyText);
+      // 音階點:每一個都要是 E 大調的音,主音描邊的只能是 E
+      const E_MAJOR = new Set([4, 6, 8, 9, 11, 1, 3]);
+      const wrong = t.scaleDots.filter((d) => !E_MAJOR.has(d.pitch % 12) || d.root !== (d.pitch % 12 === 4));
+      check(`音階點全部是 E 大調的音,主音是 E(${t.scaleMarks} 個點,${t.scaleDots.filter((d) => d.root).length} 個主音)`,
+        t.scaleMarks > 20 && t.scaleMarks === t.scaleDots.length && wrong.length === 0, JSON.stringify(wrong.slice(0, 3)));
+      // 淡紅 + 深紅 = 這一小節所有的音(位置一個不多一個不少)
+      const bar = await page.evaluate(() => {
+        const snap = window.scoreFretboard.getSnapshot();
+        const track = window.at.score.tracks[[...window.scorePlayer.getSnapshot().shownTracks][0]];
+        const want = new Set();
+        for (const staff of track.staves) for (const voice of staff.bars[snap.barIndex].voices) {
+          for (const beat of voice.beats) for (const n of beat.notes) {
+            if (!n.isDead && n.string > 0 && n.fret <= snap.frets) want.add(`${snap.strings - n.string}:${n.fret}`);
+          }
+        }
+        const got = new Set([...snap.preview.map((p) => `${p.row}:${p.fret}`),
+          ...snap.active.map((a) => `${snap.strings - a.string}:${a.fret}`)]);
+        return { bar: snap.barIndex + 1, want: [...want].sort(), got: [...got].sort(), preview: snap.preview.length, previewDots: snap.previewDots };
+      });
+      check(`淡紅點 + 深紅點 = 第 ${bar.bar} 小節所有的音(${bar.want.length} 個位置,淡紅 ${bar.preview} 個)`,
+        bar.preview > 0 && bar.previewDots === bar.preview && bar.want.join() === bar.got.join(), JSON.stringify(bar));
+      const SHARP = ["C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯", "A", "A♯", "B"];
+      const pv = await page.evaluate(() => window.scoreFretboard.getSnapshot());
+      const wantLabels = pv.preview.filter((p) => p.fret > 0).map((p) => SHARP[p.pitch % 12]).sort();
+      check(`淡紅點上也寫音名,而且是對的(${[...pv.previewLabels].sort().join(" ")})`,
+        [...pv.previewLabels].sort().join() === wantLabels.join(), JSON.stringify({ got: pv.previewLabels, wantLabels }));
+      // 音階可以關
+      await page.click("#fretboard-scale");
+      const off = await page.evaluate(() => window.scoreFretboard.getSnapshot());
+      await page.click("#fretboard-scale");
+      const on = await page.evaluate(() => window.scoreFretboard.getSnapshot());
+      check(`音階關得掉也開得回來(關 ${off.scaleMarks} 個點 → 開 ${on.scaleMarks} 個)`, off.scaleMarks === 0 && on.scaleMarks > 0);
+      await page.screenshot({ path: shots.theory });
+      // 暫停時跳到別的小節,淡紅點跟著換成那一小節,上一小節的手型清掉
+      await page.evaluate(() => window.scorePlayer.seekToBar(22));
+      await page.waitForFunction(() => window.scoreFretboard.getSnapshot().barIndex === 21, null, { timeout: 5000 }).catch(() => {});
+      const moved = await page.evaluate(() => window.scoreFretboard.getSnapshot());
+      check(`暫停時跳到第 22 小節,指板換成那一小節的音(現在第 ${moved.barIndex + 1} 小節,淡紅 ${moved.preview.length} 個,深紅 ${moved.dots} 個)`,
+        moved.barIndex === 21 && moved.preview.length > 0 && moved.dots === 0, JSON.stringify({ bar: moved.barIndex, dots: moved.dots, preview: moved.preview.length }));
+
+      // 五度圈
+      await page.click("#circle-button");
+      let cof = await page.evaluate(() => window.scoreTheory.getSnapshot());
+      check(`五度圈打得開,標出這首歌的調(${cof.slots} 格,現在 ${cof.current.fifths}${cof.current.minor === "1" ? " 小調" : " 大調"})`,
+        cof.open && cof.slots === 24 && cof.current.fifths === "4" && cof.current.minor === "0" && cof.info.includes("F♯ C♯ G♯ D♯"),
+        JSON.stringify(cof));
+      await page.locator('#circle-chart .cof-slot[data-fifths="-1"][data-minor="0"]').click({ force: true });
+      cof = await page.evaluate(() => window.scoreTheory.getSnapshot());
+      check(`五度圈點 F 大調,下面改講 F 大調(${cof.info.slice(0, 30)})`,
+        cof.info.includes("F 大調") && cof.info.includes("B♭") && cof.info.includes("D 小調"), cof.info);
+      await page.screenshot({ path: shots.circle });
+      await page.evaluate(() => document.querySelector("#circle").close());
+    }
+
+    // 調號推算(純函式):拼法要照字母走,C♯ 大調的第三音是 E♯ 不是 F
+    {
+      const k = await page.evaluate(() => {
+        const t = window.scoreTheory;
+        const pick = (f, m) => { const i = t.keyInfo(f, m); return { name: i.name, acc: i.accidentals.join(" "), scale: i.scaleNames.join(" "), rel: i.relative }; };
+        return { G: pick(1), F: pick(-1), Eb: pick(-3), Cs: pick(7), Gb: pick(-6), Dm: pick(-1, true), Fsm: pick(3, true), C: pick(0) };
+      });
+      const ok = k.G.acc === "F♯" && k.G.scale === "G A B C D E F♯"
+        && k.F.acc === "B♭" && k.F.scale === "F G A B♭ C D E"
+        && k.Eb.name === "E♭ 大調" && k.Eb.acc === "B♭ E♭ A♭"
+        && k.Cs.scale === "C♯ D♯ E♯ F♯ G♯ A♯ B♯"
+        && k.Gb.scale === "G♭ A♭ B♭ C♭ D♭ E♭ F"
+        && k.Dm.name === "D 小調" && k.Dm.rel === "F 大調" && k.Dm.scale === "D E F G A B♭ C"
+        && k.Fsm.name === "F♯ 小調" && k.Fsm.acc === "F♯ C♯ G♯"
+        && k.C.acc === "" && k.C.scale === "C D E F G A B";
+      check("調號推算對(G 大調升 F♯、F 大調降 B♭、C♯ 大調拼 E♯ B♯、D 小調的關係大調是 F)", ok, JSON.stringify(k));
+    }
     await page.screenshot({ path: shots.fretboard });
 
     // 換到貝斯,指板要跟著變成四條弦
@@ -432,6 +537,11 @@ try {
     await settle(400);
     const fbText = (await page.textContent("#fretboard")) ?? "";
     check("打擊軌會明講沒有指板", fbText.includes("沒有指板"), fbText.trim().slice(0, 30));
+    // 打擊軌就算切到薩克斯風,也不能畫按鍵圖
+    await page.click('[data-fb-view="sax"]');
+    const percSax = (await page.textContent("#fretboard")) ?? "";
+    check("打擊軌切到薩克斯風也明講沒有指板", percSax.includes("沒有指板"), percSax.trim().slice(0, 30));
+    await page.click('[data-fb-view="guitar"]');
 
     // 獨奏常常爬到 15 格以上。指板要跟著拉長,不然那一段整個看不到。
     const leadIndex = (await page.locator(".track .track-name").allTextContents()).findIndex((n) => /lead|solo/i.test(n));
@@ -475,6 +585,36 @@ try {
     // 切回吉他,關掉指板
     await page.locator(".track").nth(2).locator(".track-name").click();
     await rendered();
+    // 吉他軌切到薩克斯風:實際音高 + 9 個半音 = 中音薩克斯風譜上的音(Yamaha 手冊音色表 Eb (-9))
+    await page.click('[data-fb-view="sax"]');
+    const convert = await page.evaluate(() => {
+      const track = window.at.score.tracks[[...window.scorePlayer.getSnapshot().shownTracks][0]];
+      for (const staff of track.staves) for (const bar of staff.bars) for (const voice of bar.voices) {
+        for (const beat of voice.beats) {
+          const notes = beat.notes.filter((n) => !n.isDead);
+          if (notes.length !== 1) continue;
+          const concert = notes[0].calculateRealValue(false, false);
+          const written = concert + 9;
+          if (written < 60 || written > 84) continue;
+          window.scoreFretboard.update([beat]);
+          return { concert, written, sax: window.scoreSaxFingering.getSnapshot(), snap: window.scoreFretboard.getSnapshot() };
+        }
+      }
+      return null;
+    });
+    if (convert) {
+      const NAMES = ["C", "C♯", "D", "E♭", "E", "F", "F♯", "G", "A♭", "A", "B♭", "B"];
+      const wantName = `${NAMES[convert.written % 12]}${Math.floor(convert.written / 12) - 1}`;
+      check(`吉他軌切到薩克斯風,換算成中音薩克斯風譜上的音(實際 ${convert.concert} → 譜上 ${convert.sax.pitch},應該 ${wantName})`,
+        convert.snap.sax && convert.sax.pitch === wantName && convert.sax.pressed > 0
+          && (convert.sax.info ?? "").includes("照中音薩克斯風換算"),
+        JSON.stringify(convert));
+      const hiddenLabels = await page.evaluate(() => document.querySelector("#fretboard-label-group").hidden);
+      check("薩克斯風按鍵圖時,數字/音名那組會藏起來", hiddenLabels);
+    } else {
+      check("吉他軌找得到可以換算成薩克斯風的單音", false, "沒找到");
+    }
+    await page.click('[data-fb-view="guitar"]');
     await page.click("#fretboard-button");
     check("指板關得掉", !(await page.evaluate(() => window.scoreFretboard.getSnapshot())).on);
 
@@ -679,6 +819,30 @@ try {
     snap = await snapshot();
     check("開啟檔案直接吃 .gp5", snap.trackCount === gp.tracks && snap.title === gp.title, `${snap.title} / ${snap.trackCount} 軌`);
     check("從檔案開的也不會有亂碼", snap.trackNames.includes(gp.trackName), snap.trackNames.join(" / "));
+
+    // 網址帶譜進來(?src=):別的網頁點一下就用播放器開那份譜
+    const linked = await browser.newPage({ viewport: { width: 1440, height: 950 } });
+    linked.on("pageerror", (error) => consoleErrors.push(`[?src] ${error.message}`));
+    await linked.goto(`${base}?src=/scores/${encodeURIComponent(gp.file)}`, { waitUntil: "load" });
+    await linked.waitForFunction((n) => window.scorePlayer.getSnapshot().trackCount === n, gp.tracks, { timeout: 60000 });
+    const viaAddress = await linked.evaluate(() => window.scorePlayer.getSnapshot());
+    check("網址帶 ?src= 直接開那份 .gp5", viaAddress.trackCount === gp.tracks && viaAddress.title === gp.title,
+      `${viaAddress.title} / ${viaAddress.trackCount} 軌`);
+    // &enc= 指定編碼:只收白名單裡的;亂填的照檔名猜,譜一樣要開得出來
+    for (const enc of ["big5", "not-a-codec"]) {
+      await linked.goto(`${base}?src=/scores/${encodeURIComponent(gp.file)}&enc=${enc}`, { waitUntil: "load" });
+      await linked.waitForFunction((n) => window.scorePlayer.getSnapshot().trackCount === n, gp.tracks, { timeout: 60000 });
+      const withEnc = await linked.evaluate(() => window.scorePlayer.getSnapshot());
+      check(`網址帶 &enc=${enc} 也開得出來`, withEnc.trackCount === gp.tracks, `${withEnc.title} / ${withEnc.trackCount} 軌`);
+    }
+    // 別的網站的網址不開,退回預設曲目,畫面上講原因
+    await linked.goto(`${base}?src=${encodeURIComponent("https://example.com/x.gp5")}`, { waitUntil: "load" });
+    await linked.waitForFunction(() => document.querySelector(".app").dataset.appReady === "true", null, { timeout: 60000 });
+    const refused = await linked.evaluate(() => ({ title: window.scorePlayer.getSnapshot().title,
+      hint: (document.querySelector("#hint")?.textContent ?? "").includes("不在同一個網站上") }));
+    check("別的網站的 ?src= 不開、退回預設曲目、有講原因", refused.hint && refused.title === snap0Title,
+      JSON.stringify(refused));
+    await linked.close();
   }
 
   // 說明視窗:四個分頁都要切得動(v1.0 的操作全部寫在裡面)
@@ -727,7 +891,29 @@ try {
   await rendered();
   await page.click("#fretboard-button");
   await settle(500);
-  check("薩克斯風軌會自己切成按鍵圖",
+  // 預設是吉他:薩克斯風軌沒有格位,畫的是這個音在吉他上的每一個位置
+  {
+    const firstBeat = await page.evaluate(() => {
+      const track = window.at.score.tracks[[...window.scorePlayer.getSnapshot().shownTracks][0]];
+      const beat = track.staves[0].bars[0].voices[0].beats.find((b) => b.notes.length);
+      window.scoreFretboard.update([beat]);
+      return window.scoreFretboard.getSnapshot();
+    });
+    check(`薩克斯風軌預設也是吉他指板(${firstBeat.view},${firstBeat.positions.length} 個位置)`,
+      firstBeat.view === "guitar" && !firstBeat.sax && firstBeat.fromPitch && firstBeat.positions.length > 0,
+      JSON.stringify(firstBeat));
+    check(`吉他上的每個位置都是同一個音(${firstBeat.positions.map((p) => `空弦 ${p.open} + ${p.fret} 格`).join("、")} = ${firstBeat.concert})`,
+      firstBeat.positions.every((p) => p.open + p.fret === firstBeat.concert), JSON.stringify(firstBeat.positions));
+    check(`沒有六線譜的軌,指板上方會講明(${firstBeat.caption})`, firstBeat.caption.includes("每一個位置"), firstBeat.caption);
+    check(`快樂頌的調號是 G 大調、升 F♯(${firstBeat.keyText})`, firstBeat.keyText.includes("G 大調") && firstBeat.keyText.includes("升 F♯"), firstBeat.keyText);
+    check(`沒有六線譜的軌也有淡紅點(這一小節 ${firstBeat.preview.length} 個位置)`,
+      firstBeat.preview.length > 0 && firstBeat.preview.every((p) => [64, 59, 55, 50, 45, 40][p.row] + p.fret === p.pitch),
+      JSON.stringify(firstBeat.preview));
+    await page.screenshot({ path: shots.saxOnGuitar });
+    await page.evaluate(() => window.scoreFretboard.update([]));   // 清掉,後面「播放時按鍵圖會亮」才是真的等到播放
+  }
+  await page.click('[data-fb-view="sax"]');
+  check("切到薩克斯風,薩克斯風軌就畫按鍵圖",
     (await page.evaluate(() => window.scoreFretboard.getSnapshot())).sax,
     JSON.stringify(await page.evaluate(() => window.scoreFretboard.getSnapshot())));
 
@@ -759,6 +945,7 @@ try {
     return document.querySelector("#fretboard").textContent ?? "";
   });
   check("音超出原廠指法表會明講", outside.includes("不在原廠指法表裡"), outside.trim().slice(0, 40));
+  await page.click('[data-fb-view="guitar"]');
   await page.click("#fretboard-button");
 
   // 按鈕的圖示全部是同一套線條圖示(web/icons.js)。表情符號每台電腦畫得不一樣,彩色的也跟介面不搭。

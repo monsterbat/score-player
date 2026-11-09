@@ -22,7 +22,8 @@ Nothing to install. Score files you open are read in your browser and are not up
 - **Practice tools**: drag over the score to loop a passage, set the tempo from 25% to 150%,
   and use the speed trainer, which raises the tempo by 5% on every loop until the original speed is reached.
 - **Following the music**: the current bar, beat, and sounding notes are highlighted, and the view scrolls line by line.
-- **Fretboard view**: shows which frets are being played; saxophone tracks switch to a fingering chart automatically.
+- **Fretboard view**: shows which frets are being played, labeled with note names (C, D, E…) or fret numbers. The notes of the current bar are shown in a lighter color, and the scale of the current key can be overlaid. Switch to the saxophone view to see which keys to press.
+- **Key signature and circle of fifths**: shows which notes the current key sharpens or flattens, with a clickable circle of fifths.
 - **Key detection**: estimates the key from the notes in the score.
 - **Transposition**: shifts playback by up to five semitones up or down.
 - **Editing**: change frets, pitches, and note lengths with the keyboard, undo up to 200 steps, and save back to a Guitar Pro file.
@@ -58,7 +59,7 @@ Scores can also be opened at any time with **Open file**.
   the music font, the SoundFont, and every score in `scores/` into one self-contained HTML file.
 - `web/player.js` handles rendering, playback, looping, tempo, and the track mixer.
 - `web/editor.js` implements note editing with undo and saving back to Guitar Pro.
-- `web/fretboard.js` and `web/saxfingering.js` draw the guitar fretboard and the saxophone fingering chart.
+- `web/fretboard.js` and `web/saxfingering.js` draw the guitar fretboard and the saxophone fingering chart; `web/theory.js` derives key signatures, scales and the circle of fifths.
 - `web/keydetect.js` estimates the key by correlating note durations with the Krumhansl–Kessler major and minor key profiles.
 
 ### Testing
@@ -107,7 +108,8 @@ those files are not included in this repository for copyright reasons.
 - **練習工具**:在譜上拖曳選取一段即可循環播放;速度可調整為 25% 到 150%;
   速度訓練器每循環一輪自動加快 5%,直到回到原速。
 - **跟隨播放位置**:目前的小節、拍點與正在發聲的音符會標示出來,畫面逐行自動捲動。
-- **指板圖**:顯示正在彈奏的格位;薩克斯風的軌會自動切換成指法圖。
+- **指板圖**:顯示正在彈奏的格位,點上可以寫音名(C、D、E…)或第幾格;這一小節會彈到的音用淡紅色先標出來,也能疊上這個調的音階;切到「薩克斯風」就看要按哪幾顆鍵。
+- **調號與五度圈**:寫出這個調升降哪幾個音,並有可以點的五度圈。
 - **調性判斷**:依譜上的音符估計樂曲的調性。
 - **移調**:播放時可升降最多五個半音。
 - **編輯**:用鍵盤修改格位、音高與音長,最多可復原 200 步,並可存回 Guitar Pro 檔。
@@ -143,7 +145,7 @@ python3 -m http.server --directory output 8000
   樂譜字型、SoundFont 與 `scores/` 中的所有樂譜,打包成一個獨立的 HTML 檔。
 - `web/player.js`:排版、播放、循環、速度與音軌混音。
 - `web/editor.js`:音符編輯、復原,以及存回 Guitar Pro 檔。
-- `web/fretboard.js`、`web/saxfingering.js`:吉他指板圖與薩克斯風指法圖。
+- `web/fretboard.js`、`web/saxfingering.js`:吉他指板圖與薩克斯風指法圖;`web/theory.js`:調號、音階與五度圈。
 - `web/keydetect.js`:把音符時值的統計和 Krumhansl–Kessler 大小調調性輪廓做相關比對,估計樂曲的調性。
 
 ### 測試

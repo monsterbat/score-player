@@ -75,6 +75,24 @@
 
       <!-- 指板圖:播到哪就亮哪幾格 -->
       <div id="fretboard-wrap" class="fretboard-wrap" hidden>
+        <div class="fretboard-bar">
+          <span id="fretboard-key" class="fretboard-key"></span>
+          <div class="segment segment-small">
+            <button id="circle-button" class="seg" type="button" title="看全部的調各升降哪幾個音">五度圈</button>
+          </div>
+          <span id="fretboard-caption" class="fretboard-caption"></span>
+          <div id="fretboard-scale-group" class="segment segment-small">
+            <button id="fretboard-scale" class="seg" type="button" title="把這個調的音階全部標在指板上">音階</button>
+          </div>
+          <div class="segment segment-small" role="group" aria-label="指板畫哪一種樂器">
+            <button class="seg" type="button" data-fb-view="guitar" title="畫吉他指板">吉他</button>
+            <button class="seg" type="button" data-fb-view="sax" title="畫薩克斯風要按哪幾顆鍵">薩克斯風</button>
+          </div>
+          <div id="fretboard-label-group" class="segment segment-small" role="group" aria-label="指板上的點寫什麼">
+            <button class="seg" type="button" data-fb-label="fret" title="點上寫第幾格">數字</button>
+            <button class="seg" type="button" data-fb-label="name" title="點上寫是什麼音(C D E)">音名</button>
+          </div>
+        </div>
         <div id="fretboard" class="fretboard"></div>
       </div>
 
@@ -152,8 +170,10 @@
           <tr><td>上一／下一小節</td><td><span class="guide-btn" data-icon="prev-bar"></span> <span class="guide-btn" data-icon="next-bar"></span> 或左右方向鍵</td></tr>
           <tr><td>放慢</td><td>右下角速度條，25% 到 150%</td></tr>
           <tr><td>自動由慢變快</td><td>速度拉慢，再開 <b class="guide-btn" data-icon="trainer">漸快</b>，每重複一輪加 5%，到原速停</td></tr>
-          <tr><td>看現在按哪幾格</td><td>開 <b class="guide-btn" data-icon="fretboard">指板</b>，播到哪就亮哪裡</td></tr>
-          <tr><td>薩克斯風要按哪幾顆鍵</td><td>同一顆 <b class="guide-btn" data-icon="fretboard">指板</b>。薩克斯風的軌會自己換成按鍵圖</td></tr>
+          <tr><td>看現在按哪幾格</td><td>開 <b class="guide-btn" data-icon="fretboard">指板</b>，播到哪就亮哪裡。點上寫的是什麼音，右上角切成<b>數字</b>就寫第幾格</td></tr>
+          <tr><td>這個調升降哪幾個音</td><td>開 <b class="guide-btn" data-icon="fretboard">指板</b>，左上角寫著。按<b>五度圈</b>看全部的調</td></tr>
+          <tr><td>這一小節會用到哪些音</td><td>指板上淡紅色的點，正在響的是深紅色。<b>音階</b>打開會把整個調的音都標出來</td></tr>
+          <tr><td>薩克斯風要按哪幾顆鍵</td><td>開 <b class="guide-btn" data-icon="fretboard">指板</b>，右上角切到<b>薩克斯風</b></td></tr>
           <tr><td>換樂器、調音量</td><td>右上角 <b class="guide-btn" data-icon="mixer">音色</b></td></tr>
           <tr><td>降 key 練唱</td><td>底下的<b>移調</b>選單。只改聲音，譜不會變</td></tr>
           <tr><td>印出來 / 存 PDF</td><td>右上角 <b class="guide-btn" data-icon="print">列印</b></td></tr>
@@ -222,6 +242,15 @@
       </form>
     </dialog>
 
+    <!-- 五度圈:每個調有哪幾個升降記號 -->
+    <dialog id="circle">
+      <h2>五度圈</h2>
+      <p class="dlg-note">順時針走一格多一個升記號，逆時針走一格多一個降記號。外圈是大調，內圈是小調。點任何一格看那個調。</p>
+      <div id="circle-chart" class="circle-chart"></div>
+      <div id="circle-info" class="circle-info"></div>
+      <p class="dlg-note">升記號永遠照 F C G D A E B 的順序加上去，降記號倒過來 B E A D G C F。</p>
+    </dialog>
+
     <!-- 外觀:譜面的配色與游標顏色 -->
     <dialog id="look">
       <h2>外觀</h2>
@@ -248,6 +277,7 @@
     <script>/*__PLAYER_JS__*/</script>
     <script>/*__EDITOR_JS__*/</script>
     <script>/*__SAXFINGERING_JS__*/</script>
+    <script>/*__THEORY_JS__*/</script>
     <script>/*__FRETBOARD_JS__*/</script>
     <script>/*__KEYDETECT_JS__*/</script>
   </body>

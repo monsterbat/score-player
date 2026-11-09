@@ -58,7 +58,12 @@ function saxFingeringSvg(pressed) {
 }
 
 // midi 是「譜上看到的音」。不要先移調 —— 手冊的指法表本來就是記譜音。
-function drawSaxFingering(midi) {
+// from.concert 有值 = 這一軌不是薩克斯風,midi 是從實際音高換算成中音薩克斯風譜上的音,畫面要講明。
+function drawSaxFingering(midi, from = null) {
+  const converted = from && Number.isFinite(from.concert);
+  const note = converted
+    ? `<span class="sax-alt">這一軌不是薩克斯風譜，照中音薩克斯風換算（實際音 ${saxPitchName(from.concert)}）</span>`
+    : "";
   if (midi == null) {
     ui.fretboard.innerHTML =
       '<p class="fretboard-empty">薩克斯風指法圖 —— 按播放，這裡會顯示現在該按哪幾顆鍵</p>';
@@ -68,7 +73,8 @@ function drawSaxFingering(midi) {
   if (!list) {
     ui.fretboard.innerHTML =
       `<p class="fretboard-empty">${saxPitchName(midi)} 不在原廠指法表裡` +
-      `（表上只有 ${saxPitchName(SAX_CHART.lo)} 到 ${saxPitchName(SAX_CHART.hi)}）</p>`;
+      `（表上只有 ${saxPitchName(SAX_CHART.lo)} 到 ${saxPitchName(SAX_CHART.hi)}）` +
+      (converted ? `。這是從實際音 ${saxPitchName(from.concert)} 照中音薩克斯風換算的` : "") + "</p>";
     return;
   }
   const pressed = list[0];
@@ -84,6 +90,7 @@ function drawSaxFingering(midi) {
     `<div class="sax-info"><strong>${saxPitchName(midi)}</strong>` +
     `<span>${parts.join("　")}</span>` +
     (list.length > 1 ? `<span class="sax-alt">原廠另有 ${list.length - 1} 種指法</span>` : "") +
+    note +
     "</div></div>";
 }
 
@@ -96,5 +103,6 @@ window.scoreSaxFingering = {
     pitch: ui.fretboard.querySelector(".sax-info strong")?.textContent ?? null,
     pressed: ui.fretboard.querySelectorAll('.sax-fingering path[fill="var(--cursor)"]').length,
     empty: ui.fretboard.querySelector(".fretboard-empty")?.textContent ?? null,
+    info: ui.fretboard.querySelector(".sax-info")?.textContent ?? null,
   }),
 };

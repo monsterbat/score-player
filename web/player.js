@@ -367,8 +367,8 @@ function encodingFor(filename) {
   return /\.(gp3|gp4|gp5)$/i.test(filename) ? "windows-1252" : "utf-8";
 }
 
-function loadData(buffer, filename) {
-  state.api.settings.importer.encoding = encodingFor(filename);
+function loadData(buffer, filename, encoding = null) {
+  state.api.settings.importer.encoding = encoding ?? encodingFor(filename);
   state.api.updateSettings();
   state.api.load(buffer);
 }
@@ -573,6 +573,46 @@ for (const dialog of all("dialog")) {
   close.setAttribute("aria-label", "關閉");
   close.addEventListener("click", () => dialog.close());
   dialog.prepend(close);
+}
+
+// ── 用網址帶一份譜進來:score_player.html?src=<同一個網站上的樂譜網址> ──
+// 讓別的網頁做到「點一下就用播放器開這份譜」。只收同一個網站的網址:
+// 別的網站的檔案瀏覽器本來就不給讀,也不讓網址把播放器導去抓外面的東西。
+function sourceFromAddress() {
+  const raw = new URLSearchParams(location.search).get("src");
+  if (!raw) return null;
+  try {
+    const url = new URL(raw, location.href);
+    if (IS_FILE || url.origin !== location.origin) {
+      hint("網址帶的譜不在同一個網站上,沒有開。可以用「開啟檔案」自己選", true);
+      return null;
+    }
+    return url;
+  } catch {
+    hint("網址帶的譜看不懂,沒有開", true);
+    return null;
+  }
+}
+
+// 中文的 gp3/gp4/gp5 多半是 Big5 或 GBK 存的,光看檔名猜不出來;
+// 帶網址的那一方如果知道,可以用 &enc= 指定。只收這幾種,其他的照檔名猜。
+const ENCODINGS = ["utf-8", "windows-1252", "big5", "gbk", "gb18030", "shift_jis"];
+
+async function loadFromAddress(url) {
+  const name = decodeURIComponent(url.pathname.split("/").pop() || "");
+  const asked = (new URLSearchParams(location.search).get("enc") || "").toLowerCase();
+  const encoding = ENCODINGS.includes(asked) ? asked : null;
+  ui.overlay.hidden = false;
+  ui.overlay.textContent = `正在讀 ${name}…`;
+  try {
+    const response = await fetch(url);
+    if (!response.ok) throw new Error(`伺服器回 ${response.status}`);
+    loadData(await response.arrayBuffer(), name, encoding);
+    ui.songSelect.selectedIndex = -1;
+    hint(`已載入 ${name}`);
+  } catch (error) {
+    ui.overlay.textContent = `讀不了這個檔案:${error?.message ?? error}`;
+  }
 }
 
 ui.file.addEventListener("change", async () => {
@@ -785,5 +825,7 @@ window.scorePlayer = {
     state.canPlay = false;
     hint("直接雙擊開的檔案只能看譜。要用 http:// 開頭的網址開，才聽得到", true);
   }
-  loadSong(0);
+  const address = sourceFromAddress();
+  if (address) loadFromAddress(address);
+  else loadSong(0);
 })();

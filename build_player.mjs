@@ -16,6 +16,7 @@ const paths = {
   app: path.join(root, "web", "player.js"),
   editor: path.join(root, "web", "editor.js"),
   saxfingering: path.join(root, "web", "saxfingering.js"),
+  theory: path.join(root, "web", "theory.js"),
   fretboard: path.join(root, "web", "fretboard.js"),
   keydetect: path.join(root, "web", "keydetect.js"),
   alphatab: path.join(at, "alphaTab.min.js"),
@@ -72,6 +73,7 @@ const replacements = {
   "/*__EDITOR_JS__*/": escapeScript(fs.readFileSync(paths.editor, "utf8")),
   // 薩克斯風要排在指板前面 —— 指板會去呼叫 window.scoreSaxFingering。
   "/*__SAXFINGERING_JS__*/": escapeScript(fs.readFileSync(paths.saxfingering, "utf8")),
+  "/*__THEORY_JS__*/": escapeScript(fs.readFileSync(paths.theory, "utf8")),
   "/*__FRETBOARD_JS__*/": escapeScript(fs.readFileSync(paths.fretboard, "utf8")),
   "/*__KEYDETECT_JS__*/": escapeScript(fs.readFileSync(paths.keydetect, "utf8")),
 };
