@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "build": "node build_player.mjs",
-    "check": "node build_player.mjs && node test_player.mjs"
+    "check": "node build_player.mjs && node test_player.mjs",
+    "fetch-soundfont": "node fetch_soundfont.mjs"
   },
   "dependencies": {
     "opensheetmusicdisplay": "2.1.2",

@@ -16,22 +16,45 @@
       <!-- 頂部:歌是哪一首、要看哪一種譜 -->
       <header class="topbar">
         <div class="song">
-          <select id="song-select" aria-label="曲目"></select>
+          <button id="song-button" class="song-button" type="button" aria-haspopup="dialog" title="換一首歌"><span id="song-label">載入中…</span></button>
           <p id="song-meta">載入中…</p>
           <span id="key-badge" class="key-badge" hidden></span>
+          <!-- 轉調、移調夾:跟調性放在一起(以前在底下控制列) -->
+          <label class="transpose" title="整首歌換調:聲音、調號、TAB 一起變">
+            轉調
+            <select id="transpose">
+              <option value="-5">−5</option><option value="-4">−4</option>
+              <option value="-3">−3</option><option value="-2">−2</option>
+              <option value="-1">−1</option>
+              <option value="0" selected>原調</option>
+              <option value="1">＋1</option><option value="2">＋2</option>
+              <option value="3">＋3</option><option value="4">＋4</option>
+              <option value="5">＋5</option>
+            </select>
+          </label>
+          <label class="transpose" title="聲音不變,譜改成夾在第幾格時的按法。自動:木吉他轉調升高時自動夾">
+            移調夾
+            <select id="capo-select">
+              <option value="auto" selected>自動</option>
+              <option value="0">不夾</option>
+              <option value="1">第 1 格</option><option value="2">第 2 格</option><option value="3">第 3 格</option>
+              <option value="4">第 4 格</option><option value="5">第 5 格</option><option value="6">第 6 格</option>
+              <option value="7">第 7 格</option><option value="8">第 8 格</option><option value="9">第 9 格</option>
+            </select>
+          </label>
+          <select id="track-pick" class="track-pick" aria-label="看哪一軌" title="看哪一軌" hidden></select>
         </div>
         <div class="top-tools">
           <div class="segment" role="group" aria-label="顯示方式">
-            <button class="seg" type="button" data-stave="ScoreTab">五線譜＋TAB 譜</button>
-            <button class="seg" type="button" data-stave="Tab">只看 TAB 譜</button>
-            <button class="seg" type="button" data-stave="Score">只看五線譜</button>
+            <button class="seg" type="button" data-stave="ScoreTab" title="五線譜和 TAB 譜一起看">五線+TAB</button>
+            <button class="seg" type="button" data-stave="Tab" title="只看 TAB 譜">TAB</button>
+            <button class="seg" type="button" data-stave="Score" title="只看五線譜">五線</button>
           </div>
           <button id="edit-button" class="btn" type="button" data-icon="edit">編輯</button>
-          <button id="mixer-button" class="btn" type="button" data-icon="mixer">音色</button>
-          <button id="look-button" class="btn" type="button" data-icon="look">外觀</button>
-          <button id="print-button" class="btn" type="button" title="印出來,或存成 PDF" data-icon="print">列印</button>
-          <button id="help-button" class="btn" type="button" data-icon="help">怎麼用</button>
-          <label class="btn" for="score-file" data-icon="open">開啟檔案</label>
+          <button id="mixer-button" class="btn" type="button" data-icon="settings">設定</button>
+          <!-- 列印、說明只放圖示,滑鼠停著寫是什麼;音色、外觀、指板、練習、我的吉他收在「設定」;「開啟檔案」在曲目清單裡 -->
+          <button id="print-button" class="btn btn-icon" type="button" data-tip="列印，或存成 PDF" aria-label="列印" data-icon="print"></button>
+          <button id="help-button" class="btn btn-icon" type="button" aria-label="說明" data-tip="說明" data-icon="help"></button>
           <input id="score-file" type="file" accept=".gp,.gp3,.gp4,.gp5,.gpx,.musicxml,.xml,.mxl" hidden>
         </div>
       </header>
@@ -44,32 +67,112 @@
             <button id="track-all" class="link-btn" type="button">全部顯示</button>
           </div>
           <ul id="track-list"></ul>
+          <div id="tracks-resizer" class="tracks-resizer" role="separator" aria-orientation="vertical" aria-label="音軌欄的寬度" tabindex="0"
+               title="左右拖曳調寬窄，點兩下回到原本寬度"></div>
         </aside>
 
         <section class="stage">
           <div id="alphatab" class="score-area"></div>
           <div id="overlay" class="overlay">正在排譜…</div>
+          <!-- 換成我的吉他、轉調、夾移調夾時才出現:結果與一鍵還原 -->
+          <div id="retune-bar" class="retune-bar" hidden>
+            <span id="retune-text" class="retune-text"></span>
+            <button id="retune-reset" class="btn" type="button">還原成原譜</button>
+          </div>
         </section>
       </div>
 
       <!-- 編輯工具列:只在編輯模式出現 -->
       <div id="edit-bar" class="edit-bar" hidden>
-        <span id="edit-status" class="edit-status"></span>
-        <div class="edit-durations" role="group" aria-label="音長">
-          <span class="edit-label">音長</span>
-          <button class="chip chip-wide" type="button" data-duration="1">全</button>
-          <button class="chip chip-wide" type="button" data-duration="2">2分</button>
-          <button class="chip chip-wide" type="button" data-duration="4">4分</button>
-          <button class="chip chip-wide" type="button" data-duration="8">8分</button>
-          <button class="chip chip-wide" type="button" data-duration="16">16分</button>
-          <button class="chip chip-wide" type="button" data-duration="32">32分</button>
+        <div class="edit-row">
+          <span id="edit-status" class="edit-status"></span>
+          <div class="segment segment-small edit-tabs" role="group" aria-label="編輯工具">
+            <button class="seg is-on" type="button" data-edit-tab="note">音符</button>
+            <button class="seg" type="button" data-edit-tab="tech">技巧</button>
+            <button class="seg" type="button" data-edit-tab="bar">小節</button>
+            <button class="seg" type="button" data-edit-tab="score">樂譜</button>
+          </div>
+          <div class="edit-actions">
+            <button id="edit-undo" class="btn" type="button" data-icon="undo" title="Command + Z">收回上一步</button>
+            <button id="edit-redo" class="btn" type="button" data-icon="redo" title="Command + Shift + Z">重做</button>
+            <button id="edit-save" class="btn btn-primary" type="button" data-icon="save" title="Command + S">存成 .gp 檔</button>
+          </div>
         </div>
-        <div class="edit-actions">
-          <button id="beat-add" class="btn" type="button" data-icon="add">加一拍</button>
-          <button id="beat-delete" class="btn" type="button" data-icon="remove">刪一拍</button>
-          <button id="edit-delete" class="btn" type="button" data-icon="delete">刪掉這個音</button>
-          <button id="edit-undo" class="btn" type="button" data-icon="undo">收回上一步</button>
-          <button id="edit-save" class="btn btn-primary" type="button" data-icon="save">存成 .gp 檔</button>
+
+        <div class="edit-pages">
+        <div class="edit-page" data-edit-page="note">
+          <div class="edit-durations" role="group" aria-label="音長">
+            <span class="edit-label">音長</span>
+            <button class="chip chip-wide" type="button" data-duration="1">全</button>
+            <button class="chip chip-wide" type="button" data-duration="2">2分</button>
+            <button class="chip chip-wide" type="button" data-duration="4">4分</button>
+            <button class="chip chip-wide" type="button" data-duration="8">8分</button>
+            <button class="chip chip-wide" type="button" data-duration="16">16分</button>
+            <button class="chip chip-wide" type="button" data-duration="32">32分</button>
+          </div>
+          <div class="edit-durations" role="group" aria-label="節奏">
+            <button class="chip chip-wide" type="button" data-beat-edit="dot" title="句號鍵">附點 .</button>
+            <button class="chip chip-wide" type="button" data-beat-edit="triplet" title="Shift + 3">三連音</button>
+            <button class="chip chip-wide" type="button" data-beat-edit="rest" title="R">休止符 R</button>
+          </div>
+          <div class="edit-keypad" role="group" aria-label="格位數字">
+            <span class="edit-label">格位</span>
+            <button class="chip" type="button" data-fret-key="0">0</button><button class="chip" type="button" data-fret-key="1">1</button><button class="chip" type="button" data-fret-key="2">2</button><button class="chip" type="button" data-fret-key="3">3</button><button class="chip" type="button" data-fret-key="4">4</button><button class="chip" type="button" data-fret-key="5">5</button><button class="chip" type="button" data-fret-key="6">6</button><button class="chip" type="button" data-fret-key="7">7</button><button class="chip" type="button" data-fret-key="8">8</button><button class="chip" type="button" data-fret-key="9">9</button>
+            <button class="chip chip-wide" type="button" data-fret-key="up" title="換到高一條弦">弦 ↑</button><button class="chip chip-wide" type="button" data-fret-key="down" title="換到低一條弦">弦 ↓</button>
+          </div>
+          <div class="edit-group">
+            <button id="beat-add" class="btn" type="button" data-icon="add">加一拍</button>
+            <button id="beat-delete" class="btn" type="button" data-icon="remove">刪一拍</button>
+            <button id="edit-delete" class="btn" type="button" data-icon="delete">刪掉這個音</button>
+          </div>
+        </div>
+
+        <div class="edit-page" data-edit-page="tech" hidden>
+          <span class="edit-label">選一個音，按按鈕或字母鍵加上，再按一次拿掉</span>
+          <div class="edit-durations" role="group" aria-label="技巧">
+            <button class="chip chip-wide" type="button" data-tech="hammer">搥弦/勾弦 H</button>
+            <button class="chip chip-wide" type="button" data-tech="slide">滑音 S</button>
+            <button class="chip chip-wide" type="button" data-tech="bend">推弦 B</button>
+            <button class="chip chip-wide" type="button" data-tech="vibrato">顫音 V</button>
+            <button class="chip chip-wide" type="button" data-tech="palmMute">悶音 P</button>
+            <button class="chip chip-wide" type="button" data-tech="dead">死音 X</button>
+            <button class="chip chip-wide" type="button" data-tech="letRing">延音 L</button>
+            <button class="chip chip-wide" type="button" data-tech="tie">連結線 T</button>
+          </div>
+        </div>
+
+        <div class="edit-page" data-edit-page="bar" hidden>
+          <span class="edit-label">對現在這一小節；拖曳選一段就是那一段</span>
+          <div class="edit-group">
+            <button class="btn" type="button" data-bar-edit="insert-before">前面插入小節</button>
+            <button class="btn" type="button" data-bar-edit="insert-after">後面插入小節</button>
+            <button class="btn" type="button" data-bar-edit="delete">刪掉這個小節</button>
+          </div>
+          <div class="edit-group">
+            <button class="btn" type="button" data-bar-edit="copy" title="Command + C">複製</button>
+            <button class="btn" type="button" data-bar-edit="paste" title="Command + V">貼上</button>
+            <button class="btn" type="button" data-shift="1" title="Shift + ↑">整段升半音</button>
+            <button class="btn" type="button" data-shift="-1" title="Shift + ↓">整段降半音</button>
+          </div>
+        </div>
+
+        <div class="edit-page" data-edit-page="score" hidden>
+          <label class="edit-field">歌名 <input id="edit-title" type="text" placeholder="存檔的檔名也用這個"></label>
+          <label class="edit-field">作者 <input id="edit-artist" type="text"></label>
+          <button class="btn" type="button" data-score-edit="info">套用</button>
+          <label class="edit-field">速度 <input id="edit-tempo" type="number" min="20" max="400" step="1"></label>
+          <button class="btn" type="button" data-score-edit="tempo">套用</button>
+          <label class="edit-field">拍號 <input id="edit-ts-num" type="number" min="1" max="32" step="1"> /
+            <select id="edit-ts-den"><option value="2">2</option><option value="4">4</option><option value="8">8</option><option value="16">16</option></select></label>
+          <button class="btn" type="button" data-score-edit="timesig">套用</button>
+          <label class="edit-field">調號 <select id="edit-key"></select></label>
+          <button class="btn" type="button" data-score-edit="keysig">套用</button>
+          <label class="edit-field">歌詞 <input id="edit-lyric" type="text" placeholder="打完按 Enter 換下一拍"></label>
+          <label class="edit-field">和弦名 <input id="edit-chord" type="text" placeholder="例如 Am7，按 Enter"></label>
+          <label class="edit-field">新增音軌 <select id="edit-new-track"><option value="guitar">吉他</option><option value="bass">貝斯</option><option value="piano">鋼琴</option></select></label>
+          <button class="btn" type="button" data-score-edit="add-track">加入</button>
+          <button class="btn" type="button" data-score-edit="new-score">新的空白譜</button>
+        </div>
         </div>
       </div>
 
@@ -80,18 +183,21 @@
           <div class="segment segment-small">
             <button id="circle-button" class="seg" type="button" title="看全部的調各升降哪幾個音">五度圈</button>
           </div>
+          <span id="fretboard-chord" class="fretboard-chord" title="正在彈的和弦"></span>
           <span id="fretboard-caption" class="fretboard-caption"></span>
           <div id="fretboard-scale-group" class="segment segment-small">
             <button id="fretboard-scale" class="seg" type="button" title="把這個調的音階全部標在指板上">音階</button>
           </div>
-          <div class="segment segment-small" role="group" aria-label="指板畫哪一種樂器">
-            <button class="seg" type="button" data-fb-view="guitar" title="畫吉他指板">吉他</button>
-            <button class="seg" type="button" data-fb-view="sax" title="畫薩克斯風要按哪幾顆鍵">薩克斯風</button>
-          </div>
           <div id="fretboard-label-group" class="segment segment-small" role="group" aria-label="指板上的點寫什麼">
             <button class="seg" type="button" data-fb-label="fret" title="點上寫第幾格">數字</button>
-            <button class="seg" type="button" data-fb-label="name" title="點上寫是什麼音(C D E)">音名</button>
+            <button class="seg" type="button" data-fb-label="name" title="點上寫是什麼音（C D E）">音名</button>
+            <button class="seg" type="button" data-fb-label="degree" title="點上寫級數：從這首歌的主音算 1，小調的 ♭3 ♭6 ♭7 照寫">級數</button>
           </div>
+          <!-- 換別的樂器的按法:不常用,做成不起眼的選單放在最後;以後多一種樂器就多一個選項 -->
+          <select id="fretboard-instrument" class="fretboard-instrument" aria-label="指板換成別的樂器" title="指板換成別的樂器的按法" hidden>
+            <option value="guitar">吉他指板</option>
+            <option value="sax">中音薩克斯風按鍵</option>
+          </select>
         </div>
         <div id="fretboard" class="fretboard"></div>
       </div>
@@ -102,7 +208,7 @@
           <div class="buttons">
             <button id="to-start" class="ctl" type="button" aria-label="回到開頭" title="回到開頭" data-icon="to-start"></button>
             <button id="prev-bar" class="ctl" type="button" aria-label="上一小節" title="上一小節" data-icon="prev-bar"></button>
-            <button id="play" class="ctl ctl-play" type="button" aria-label="播放" title="播放(空白鍵)" data-icon="play"></button>
+            <button id="play" class="ctl ctl-play" type="button" aria-label="播放" title="播放（空白鍵）" data-icon="play"></button>
             <button id="next-bar" class="ctl" type="button" aria-label="下一小節" title="下一小節" data-icon="next-bar"></button>
             <button id="stop" class="ctl" type="button" aria-label="停止" title="停止並回到開頭" data-icon="stop"></button>
           </div>
@@ -116,29 +222,26 @@
           </div>
 
           <div class="practice">
-            <button id="loop" class="toggle" type="button" title="循環播放選取的範圍" data-icon="loop">循環</button>
-            <button id="metronome" class="toggle" type="button" title="每拍打一下" data-icon="metronome">節拍器</button>
-            <button id="countin" class="toggle" type="button" title="播放前先數一小節" data-icon="countin">預備拍</button>
-            <button id="trainer" class="toggle" type="button" title="每重複一輪就加快 5%,到原速為止" data-icon="trainer">漸快</button>
-            <button id="fretboard-button" class="toggle" type="button" title="顯示現在按指板的哪幾格" data-icon="fretboard">指板</button>
-            <label class="transpose">
-              移調
-              <select id="transpose">
-                <option value="-5">−5</option><option value="-4">−4</option>
-                <option value="-3">−3</option><option value="-2">−2</option>
-                <option value="-1">−1</option>
-                <option value="0" selected>原調</option>
-                <option value="1">＋1</option><option value="2">＋2</option>
-                <option value="3">＋3</option><option value="4">＋4</option>
-                <option value="5">＋5</option>
-              </select>
-            </label>
-            <label class="speed">
-              速度
-              <input id="speed" type="range" min="25" max="150" step="5" value="100">
-              <b id="speed-label">100%</b>
+            <!-- 練習用的開關排成一組,開著的那顆淡淡的亮起來 -->
+            <div class="practice-group" role="group" aria-label="練習">
+              <button id="loop" class="toggle" type="button" title="循環播放選取的範圍" data-icon="loop">循環</button>
+              <button id="clear-range" class="toggle toggle-icon" type="button" aria-label="取消選取" data-tip="取消在譜上選的那一段（Esc）" data-icon="close" hidden></button>
+              <button id="metronome" class="toggle" type="button" title="每拍打一下" data-icon="metronome">節拍器</button>
+              <button id="countin" class="toggle" type="button" title="播放前先數拍子（數幾小節：設定 → 練習）" data-icon="countin">預備拍</button>
+              <button id="fretboard-button" class="toggle" type="button" title="顯示現在按指板的哪幾格" data-icon="fretboard">指板</button>
+            </div>
+            <span class="practice-divider" aria-hidden="true"></span>
+            <!-- 速度直接寫每分鐘幾拍(練習時是定一個速度,不是定百分比);右邊寫原速 -->
+            <div class="speed" role="group" aria-label="速度">
+              <span class="speed-name">速度</span>
+              <span class="speed-stepper">
+                <button id="speed-down" class="ctl ctl-small" type="button" aria-label="慢 1" data-tip="慢 1 拍／分鐘">−</button>
+                <input id="speed-bpm" type="number" inputmode="numeric" min="20" max="400" step="1" aria-label="每分鐘幾拍">
+                <button id="speed-up" class="ctl ctl-small" type="button" aria-label="快 1" data-tip="快 1 拍／分鐘">＋</button>
+              </span>
+              <span id="speed-label" class="speed-orig">原速</span>
               <span id="trainer-round" class="trainer-round" hidden></span>
-            </label>
+            </div>
           </div>
         </div>
 
@@ -148,112 +251,155 @@
       <div id="hint" class="hint"></div>
     </main>
 
+    <!-- 選一首歌:搜尋、最近打開、最新加入、內建的譜、我的譜庫(songlist.js) -->
+    <dialog id="songs" class="songs-dialog">
+      <h2>選一首歌</h2>
+      <label class="song-search"><input id="song-search" type="search" placeholder="打歌名或歌手找找看" autocomplete="off" aria-label="搜尋歌名或歌手"></label>
+      <div class="song-tools">
+        <p id="song-where" class="dlg-note"></p>
+        <label class="btn song-add" for="score-file" title="開一個電腦裡的譜檔" data-icon="open">開啟檔案</label>
+        <button id="folder-add" class="btn song-add" type="button" title="把你電腦裡放譜的資料夾加進清單。譜不會上傳">加入資料夾</button>
+      </div>
+      <div id="song-list" class="song-list"></div>
+    </dialog>
+
     <dialog id="guide">
-      <h2>怎麼用</h2>
+      <h2>說明</h2>
 
       <div class="guide-tabs" role="group" aria-label="說明分類">
-        <button class="seg is-on" type="button" data-guide="play">練習</button>
+        <button class="seg is-on" type="button" data-guide="play">播放</button>
         <button class="seg" type="button" data-guide="view">看譜</button>
         <button class="seg" type="button" data-guide="edit">改譜</button>
         <button class="seg" type="button" data-guide="keys">鍵盤</button>
       </div>
 
       <section class="guide-page" data-page="play">
-        <p class="guide-lead">最重要的三件事</p>
-        <ol>
-          <li><b>點譜上任何一個地方</b>，播放位置就跳到那裡。</li>
-          <li><b>按住拖曳</b>選一段，再按 <b class="guide-btn" data-icon="loop">循環</b>，就一直重複那幾小節。</li>
-          <li>練不熟的段落：速度拉到 <b>50%</b>，開節拍器與預備拍。</li>
-        </ol>
         <table class="guide-table">
           <tr><td>播放／暫停</td><td><span class="guide-btn" data-icon="play"></span> 或空白鍵</td></tr>
-          <tr><td>上一／下一小節</td><td><span class="guide-btn" data-icon="prev-bar"></span> <span class="guide-btn" data-icon="next-bar"></span> 或左右方向鍵</td></tr>
-          <tr><td>放慢</td><td>右下角速度條，25% 到 150%</td></tr>
-          <tr><td>自動由慢變快</td><td>速度拉慢，再開 <b class="guide-btn" data-icon="trainer">漸快</b>，每重複一輪加 5%，到原速停</td></tr>
-          <tr><td>看現在按哪幾格</td><td>開 <b class="guide-btn" data-icon="fretboard">指板</b>，播到哪就亮哪裡。點上寫的是什麼音，右上角切成<b>數字</b>就寫第幾格</td></tr>
-          <tr><td>這個調升降哪幾個音</td><td>開 <b class="guide-btn" data-icon="fretboard">指板</b>，左上角寫著。按<b>五度圈</b>看全部的調</td></tr>
-          <tr><td>這一小節會用到哪些音</td><td>指板上淡紅色的點，正在響的是深紅色。<b>音階</b>打開會把整個調的音都標出來</td></tr>
-          <tr><td>薩克斯風要按哪幾顆鍵</td><td>開 <b class="guide-btn" data-icon="fretboard">指板</b>，右上角切到<b>薩克斯風</b></td></tr>
-          <tr><td>換樂器、調音量</td><td>右上角 <b class="guide-btn" data-icon="mixer">音色</b></td></tr>
-          <tr><td>降 key 練唱</td><td>底下的<b>移調</b>選單。只改聲音，譜不會變</td></tr>
-          <tr><td>印出來 / 存 PDF</td><td>右上角 <b class="guide-btn" data-icon="print">列印</b></td></tr>
+          <tr><td>跳到某個位置</td><td>點譜上那個位置</td></tr>
+          <tr><td>上一／下一小節</td><td><span class="guide-btn" data-icon="prev-bar"></span> <span class="guide-btn" data-icon="next-bar"></span> 或 ← →</td></tr>
+          <tr><td>選一段</td><td>在譜上按住拖曳。取消：Esc 或 ✕</td></tr>
+          <tr><td>重複播放</td><td><b class="guide-btn" data-icon="loop">循環</b>。有選一段就只重複那一段</td></tr>
+          <tr><td>速度</td><td>右下角直接打每分鐘幾拍，或按 − ＋（一次 1）。右邊寫原速</td></tr>
+          <tr><td>自動加速</td><td>設定 → 練習：從慢速開始，每重複一輪加 5%，到原速停止</td></tr>
+          <tr><td>節拍器、預備拍</td><td><b class="guide-btn" data-icon="metronome">節拍器</b>、<b class="guide-btn" data-icon="countin">預備拍</b>。預備拍幾小節：設定 → 練習</td></tr>
+          <tr><td>指板</td><td><b class="guide-btn" data-icon="fretboard">指板</b>：紅點是正在響或游標指著的音。右上角切換數字、音名、級數。這一小節的其他音：設定 → 指板 → 整小節</td></tr>
+          <tr><td>調號、音階</td><td>指板左上角。全部的調：五度圈</td></tr>
+                    <tr><td>轉調</td><td>上方「轉調」選單。整首換調，聲音、調號、TAB 一起變</td></tr>
+          <tr><td>移調夾</td><td>上方「移調夾」選單。聲音不變，譜改成夾在那一格的按法。自動：木吉他轉調升高時自動夾</td></tr>
+          <tr><td>我的吉他</td><td>設定 → 我的吉他：選你手上那一把。彈不到的音標紫色。回到原本：還原成原譜</td></tr>
+          <tr><td>樂器、音源、殘響、節拍器聲音</td><td>右上角 <b class="guide-btn" data-icon="settings">設定</b> → 音色</td></tr>
+          <tr><td>列印、存 PDF</td><td>右上角印表機圖示 <span class="guide-btn" data-icon="print"></span></td></tr>
         </table>
-        <p class="guide-note">播放位置有三層：那一小節變淡黃底、紅線指到這一拍、正在響的音符變紅。</p>
-        <p class="guide-note">薩克斯風的指法是 Yamaha YDS-120 原廠手冊上的，譜上的 A3 到 F♯6 都查得到。這張表查的是<b>譜上看到的音</b>，不必自己先移調。</p>
-      </section>
+        <p class="guide-note">播放位置：淡黃底是這一小節，紅線是這一拍，紅色的音符正在響。音軌名字前的燈：綠色是這一小節有音，灰色是沒有。</p>
+              </section>
 
       <section class="guide-page" data-page="view" hidden>
         <table class="guide-table">
-          <tr><td>換一首</td><td>左上角曲目選單</td></tr>
-          <tr><td>換一種譜</td><td>右上角三顆按鈕</td></tr>
-          <tr><td>只看某一軌</td><td>左邊點那一軌的名字</td></tr>
+          <tr><td>換一首</td><td>點左上角的歌名。可搜尋，上方是最近打開、最新加入</td></tr>
+          <tr><td>開電腦裡的檔</td><td>曲目清單上方「開啟檔案」</td></tr>
+          <tr><td>列出電腦裡的譜</td><td>曲目清單上方「加入資料夾」。譜不會上傳</td></tr>
+          <tr><td>譜的種類</td><td>右上角：五線+TAB、TAB、五線</td></tr>
+          <tr><td>只看一軌</td><td>點左邊的軌名。每首歌會記住</td></tr>
+          <tr><td>同時看幾軌</td><td>按住 Command 點軌名</td></tr>
           <tr><td>全部疊起來</td><td>左上角「全部顯示」</td></tr>
-          <tr><td>靜音一軌</td><td>那一軌的 <b>M</b></td></tr>
-          <tr><td>只聽一軌</td><td>那一軌的 <b>S</b></td></tr>
-          <tr><td>換配色</td><td>右上角 <b class="guide-btn" data-icon="look">外觀</b></td></tr>
+          <tr><td>靜音／只聽這一軌</td><td>軌名旁的 <b>M</b>／<b>S</b></td></tr>
+          <tr><td>音量、左右聲道</td><td>軌名下面的兩條滑桿</td></tr>
+          <tr><td>音軌欄寬度</td><td>拖右邊那條線。點兩下回原本寬度</td></tr>
+          <tr><td>配色、游標顏色、譜的大小、一行幾小節</td><td>右上角 <b class="guide-btn" data-icon="settings">設定</b> → 外觀</td></tr>
         </table>
-        <p class="guide-note">顯示跟聲音是分開的。看一軌的譜，聽到的還是全部軌一起，要只聽一軌用 S。</p>
+        <p class="guide-note">看哪一軌只影響畫面，聲音照樣是全部的軌。</p>
       </section>
 
       <section class="guide-page" data-page="edit" hidden>
-        <p class="guide-lead">按右上角 <b class="guide-btn" data-icon="edit">編輯</b>，再點譜上一個音符，它會變藍色。</p>
+        <p class="guide-lead">右上角 <b class="guide-btn" data-icon="edit">編輯</b> 進入。點音符選取（變藍）。工具列四頁：音符、技巧、小節、樂譜。</p>
         <table class="guide-table">
-          <tr><td>改格位</td><td><b>直接按數字</b>，兩位數連著打</td></tr>
-          <tr><td>換弦</td><td>上下方向鍵</td></tr>
-          <tr><td>加一個音</td><td>移到沒有音的那條弦，按數字</td></tr>
-          <tr><td>刪掉</td><td>Delete</td></tr>
-          <tr><td>改音高（鋼琴這類沒格位的）</td><td>上下方向鍵</td></tr>
-          <tr><td>加／刪一整拍</td><td>底下的「＋ 加一拍」「－ 刪一拍」</td></tr>
-          <tr><td>收回上一步</td><td>Command + Z</td></tr>
-          <tr><td>改音長</td><td>底下那排「全 2分 4分 8分 16分 32分」</td></tr>
+          <tr><td>改格位</td><td>按數字，兩位數連著按</td></tr>
+          <tr><td>換弦、加一個音</td><td>↑ ↓ 換弦，在沒有音的弦按數字</td></tr>
+          <tr><td>音長、附點、三連音、休止符</td><td>「音符」頁，或 - = . Shift+3 R</td></tr>
+          <tr><td>搥勾弦、滑音、推弦、顫音、悶音、死音、延音、連結線</td><td>「技巧」頁，或 H S B V P X L T。再按一次拿掉</td></tr>
+          <tr><td>插入、刪掉小節</td><td>「小節」頁</td></tr>
+          <tr><td>複製、貼上小節</td><td>拖曳選一段 Command + C，點要貼的小節 Command + V</td></tr>
+          <tr><td>整段升降半音</td><td>拖曳選一段，Shift + ↑ ↓</td></tr>
+          <tr><td>速度、拍號、調號、歌詞、和弦名</td><td>「樂譜」頁，從選到的小節開始</td></tr>
+          <tr><td>歌名、作者、新增音軌、空白譜</td><td>「樂譜」頁</td></tr>
+          <tr><td>收回／重做</td><td>Command + Z ／ Command + Shift + Z</td></tr>
           <tr><td>存檔</td><td><b class="guide-btn" data-icon="save">存成 .gp 檔</b></td></tr>
         </table>
-        <p class="guide-note">存出來的檔 Guitar Pro 跟 TuxGuitar 都讀得懂。鋼琴那種沒有弦的音軌改不了格位。</p>
+        <p class="guide-note">存出來的檔 Guitar Pro、TuxGuitar 都能開。鋼琴這類沒有弦的軌：↑ ↓ 改音高。</p>
       </section>
 
       <section class="guide-page" data-page="keys" hidden>
         <p class="guide-lead">平常</p>
         <table class="guide-table">
-          <tr><td>空白鍵</td><td>播放／暫停</td></tr>
+          <tr><td>空白鍵</td><td>播放／暫停（打字的欄位除外）</td></tr>
           <tr><td>← →</td><td>上一／下一小節</td></tr>
+          <tr><td>Esc</td><td>取消在譜上選的那一段</td></tr>
         </table>
         <p class="guide-lead">編輯模式</p>
         <table class="guide-table">
           <tr><td>0 到 9</td><td>改格位</td></tr>
-          <tr><td>↑ ↓</td><td>換弦</td></tr>
+          <tr><td>↑ ↓</td><td>換弦（鋼琴：改音高）</td></tr>
+          <tr><td>Shift + ↑ ↓</td><td>選的那一段整段升降半音</td></tr>
           <tr><td>← →</td><td>換到前／後一個音</td></tr>
+          <tr><td>H S B V</td><td>搥勾弦、滑音、推弦、顫音</td></tr>
+          <tr><td>P X L T</td><td>悶音、死音、延音、連結線</td></tr>
+          <tr><td>R</td><td>改成休止符</td></tr>
+          <tr><td>. ／ Shift + 3</td><td>附點／三連音</td></tr>
+          <tr><td>- ／ =</td><td>音長短一級／長一級</td></tr>
           <tr><td>Delete</td><td>刪掉這個音</td></tr>
           <tr><td>Esc</td><td>取消選取</td></tr>
-          <tr><td>Command + Z</td><td>收回上一步</td></tr>
+          <tr><td>Command + Z ／ Command + Shift + Z</td><td>收回／重做</td></tr>
+          <tr><td>Command + C ／ V</td><td>複製／貼上小節</td></tr>
           <tr><td>Command + S</td><td>存檔</td></tr>
         </table>
       </section>
 
-      <p class="guide-version">v1.0 · 完整說明在 <a href="https://github.com/monsterbat/score-player#readme" target="_blank" rel="noopener">GitHub 專案頁</a></p>
+      <p class="guide-version">v1.12.1</p>
     </dialog>
 
     <!-- 音色:每一軌各自挑樂器與音量,像 Guitar Pro 的混音台 -->
-    <dialog id="mixer">
-      <h2>音色</h2>
-      <p class="dlg-note">每一軌可以換成別的樂器。改完直接按播放就聽得到。</p>
+    <!-- 設定:音色、外觀、指板、練習、我的吉他。不常用的東西都收在這裡,畫面上只留常用的 -->
+    <dialog id="mixer" class="settings-dialog">
+      <h2>設定</h2>
+      <div class="settings-tabs" role="group" aria-label="設定分類">
+        <button class="seg is-on" type="button" data-settings-tab="sound">音色</button>
+        <button class="seg" type="button" data-settings-tab="guitars">我的吉他</button>
+        <button class="seg" type="button" data-settings-tab="look">外觀</button>
+        <button class="seg" type="button" data-settings-tab="fretboard">指板</button>
+        <button class="seg" type="button" data-settings-tab="practice">練習</button>
+      </div>
+      <section class="settings-page" data-settings-page="sound">
+      <p class="dlg-label">音源</p>
+      <div class="segment segment-wide" role="group" aria-label="音源">
+        <button class="seg" type="button" data-soundfont="standard" title="內建在播放器裡，打開就能用">標準</button>
+        <button class="seg" type="button" data-soundfont="hq" title="GeneralUser GS 音源，第一次要下載約 32MB。選了只記這一首">高音質</button>
+      </div>
+      <p id="soundfont-status" class="dlg-note soundfont-status"></p>
+      <p class="dlg-note">選了只記這一首歌，其他歌照預設。<button id="soundfont-all" class="link-btn" type="button">全部的歌都用現在這個</button></p>
+      <p class="dlg-label">殘響</p>
+      <div class="segment segment-wide" role="group" aria-label="殘響">
+        <button class="seg" type="button" data-reverb="off">關</button>
+        <button class="seg" type="button" data-reverb="room">小</button>
+        <button class="seg" type="button" data-reverb="hall">中</button>
+        <button class="seg" type="button" data-reverb="big">大</button>
+      </div>
+      <p class="dlg-note">像在房間裡彈的回音。關掉就是原本乾乾的聲音。</p>
+      <p class="dlg-label" data-metronome-sound>節拍器的聲音</p>
+      <div class="metronome-sound" data-metronome-sound>
+        <select id="metronome-sound" aria-label="節拍器的聲音"></select>
+        <button id="metronome-preview" class="btn" type="button" data-icon="play">試聽</button>
+      </div>
+      <p class="dlg-note" data-metronome-sound>選了就換，播放中也一樣；預備拍也是這個聲音。</p>
+      <p class="dlg-label">每一軌</p>
+      <p class="dlg-note only-wide">換樂器。音量、左右聲道在左邊音軌清單，每一軌名字底下。</p>
+      <p class="dlg-note only-narrow">樂器、音量、左右聲道。改完直接按播放就聽得到。</p>
       <div id="mixer-rows" class="mixer-rows"></div>
       <form method="dialog" class="dlg-foot">
-        <button class="btn" value="reset" id="mixer-reset" type="button">還原成原譜</button>
+        <button class="btn" value="reset" id="mixer-reset" type="button" title="樂器、音量、左右聲道放回這份譜原本的設定。譜的內容不動">還原樂器與音量</button>
       </form>
-    </dialog>
-
-    <!-- 五度圈:每個調有哪幾個升降記號 -->
-    <dialog id="circle">
-      <h2>五度圈</h2>
-      <p class="dlg-note">順時針走一格多一個升記號，逆時針走一格多一個降記號。外圈是大調，內圈是小調。點任何一格看那個調。</p>
-      <div id="circle-chart" class="circle-chart"></div>
-      <div id="circle-info" class="circle-info"></div>
-      <p class="dlg-note">升記號永遠照 F C G D A E B 的順序加上去，降記號倒過來 B E A D G C F。</p>
-    </dialog>
-
-    <!-- 外觀:譜面的配色與游標顏色 -->
-    <dialog id="look">
-      <h2>外觀</h2>
+    </section>
+      <section class="settings-page" data-settings-page="look" hidden>
 
       <p class="dlg-label">譜面配色</p>
       <div class="segment segment-wide" role="group" aria-label="譜面配色">
@@ -265,20 +411,109 @@
       <p class="dlg-label">播放游標的顏色</p>
       <div class="swatches" id="cursor-colors" role="group" aria-label="游標顏色"></div>
 
+      <p class="dlg-label">譜的大小</p>
+      <div class="segment segment-wide" role="group" aria-label="譜的大小">
+        <button class="seg" type="button" data-zoom="0.8">80%</button>
+        <button class="seg" type="button" data-zoom="0.9">90%</button>
+        <button class="seg" type="button" data-zoom="1">100%</button>
+        <button class="seg" type="button" data-zoom="1.15">115%</button>
+        <button class="seg" type="button" data-zoom="1.3">130%</button>
+      </div>
+
+      <p class="dlg-label">一行放幾個小節</p>
+      <div class="segment segment-wide" role="group" aria-label="一行放幾個小節">
+        <button class="seg" type="button" data-bars-per-row="-1">自動</button>
+        <button class="seg" type="button" data-bars-per-row="2">2</button>
+        <button class="seg" type="button" data-bars-per-row="3">3</button>
+        <button class="seg" type="button" data-bars-per-row="4">4</button>
+        <button class="seg" type="button" data-bars-per-row="6">6</button>
+      </div>
+
+      <p class="dlg-label">播放時畫面</p>
+      <div class="segment segment-wide" role="group" aria-label="播放時畫面">
+        <button class="seg" type="button" data-follow="1">跟著游標捲動</button>
+        <button class="seg" type="button" data-follow="0">不動</button>
+      </div>
+
       <p class="dlg-note">配色只影響看的，不會動到樂譜檔案本身。</p>
       <form method="dialog" class="dlg-foot">
         <button class="btn" value="reset" id="look-reset" type="button">還原預設</button>
       </form>
+    </section>
+      <section class="settings-page" data-settings-page="fretboard" hidden>
+        <p class="dlg-label">指板上標哪些音</p>
+        <div class="setting-row">
+          <div><b>整小節</b><p class="dlg-note">這一小節會彈到的其他音也標成淡紅點。關的時候只有正在響的音是紅的。</p></div>
+          <button id="fretboard-bar-notes" class="toggle" type="button">整小節</button>
+        </div>
+      </section>
+      <section class="settings-page" data-settings-page="practice" hidden>
+        <p class="dlg-label">預備拍</p>
+        <div class="setting-row" data-countin-setting>
+          <div><b>預備拍幾小節</b><p class="dlg-note">開了「預備拍」，播放前先數這麼多小節。</p></div>
+          <div class="segment" role="group" aria-label="預備拍幾小節">
+            <button class="seg" type="button" data-countin-bars="1">1 小節</button>
+            <button class="seg" type="button" data-countin-bars="2">2 小節</button>
+          </div>
+        </div>
+        <p class="dlg-label">練習</p>
+        <div class="setting-row">
+          <div><b>自動加速</b><p class="dlg-note">從慢速開始，每重複一輪加快 5%，到原速停止。先把速度拉慢、開循環再用。</p></div>
+          <button id="trainer" class="toggle" type="button" data-icon="trainer">自動加速</button>
+        </div>
+      </section>
+      <section class="settings-page" data-settings-page="guitars" hidden>
+        <div class="guitar-block guitar-pick">
+          <h3 class="guitar-block-title" data-icon="fretboard">用哪一把吉他彈</h3>
+          <p class="dlg-note">選你手上那一把，譜上的 TAB 會改成在這把吉他上彈出同樣聲音的按法。彈不到的音標紫色。選「原譜」回到原本。</p>
+          <div id="guitar-choices" class="guitar-choices" role="radiogroup" aria-label="用哪一把吉他"></div>
+        </div>
+        <div id="guitar-editor" class="guitar-block guitar-editor">
+          <div class="guitar-editor-head">
+            <h3 class="guitar-block-title" data-icon="edit">新增或修改吉他</h3>
+          </div>
+          <div id="guitar-list" class="guitar-list"></div>
+          <div class="guitar-editor-foot">
+            <button id="guitar-add" class="btn" type="button" data-icon="add">新增一把</button>
+            <span id="guitars-dirty" class="guitars-dirty" hidden>改了還沒存</span>
+            <button id="guitars-cancel" class="btn" type="button" data-icon="undo" hidden>取消修改</button>
+            <button id="guitars-save" class="btn btn-primary" type="button" data-icon="save" disabled>存好</button>
+          </div>
+        </div>
+      </section>
+    </dialog>
+
+    <!-- 五度圈:每個調有哪幾個升降記號 -->
+    <dialog id="circle">
+      <h2>五度圈</h2>
+      <p class="dlg-note">順時針走一格多一個升記號，逆時針走一格多一個降記號。外圈是大調，內圈是小調。點任何一格看那個調。</p>
+      <div id="circle-chart" class="circle-chart"></div>
+      <div id="circle-info" class="circle-info"></div>
+      <p class="dlg-label">指板上的灰色音階點</p>
+      <div class="segment segment-wide" role="group" aria-label="指板上的音階">
+        <button class="seg" type="button" data-scale-kind="key">大小調</button>
+        <button class="seg" type="button" data-scale-kind="pentatonic">五聲音階</button>
+        <button class="seg" type="button" data-scale-kind="blues">藍調音階</button>
+        <button class="seg" type="button" data-scale-kind="harmonic">和聲小調</button>
+        <button class="seg" type="button" data-scale-kind="dorian">多利安</button>
+        <button class="seg" type="button" data-scale-kind="mixolydian">米索利地安</button>
+      </div>
+      <p id="scale-kind-note" class="dlg-note scale-kind-note"></p>
+      <p class="dlg-note">升記號永遠照 F C G D A E B 的順序加上去，降記號倒過來 B E A D G C F。</p>
     </dialog>
 
     <script type="text/plain" id="alphatab-src">/*__ALPHATAB_JS__*/</script>
     <script>/*__ASSETS__*/</script>
     <script>/*__ICONS_JS__*/</script>
     <script>/*__PLAYER_JS__*/</script>
-    <script>/*__EDITOR_JS__*/</script>
-    <script>/*__SAXFINGERING_JS__*/</script>
     <script>/*__THEORY_JS__*/</script>
+    <script>/*__EDITOR_JS__*/</script>
+    <script>/*__EDITOR_SCORE_JS__*/</script>
+    <script>/*__SAXFINGERING_JS__*/</script>
     <script>/*__FRETBOARD_JS__*/</script>
     <script>/*__KEYDETECT_JS__*/</script>
+    <script>/*__RETUNE_JS__*/</script>
+    <script>/*__FOLDERS_JS__*/</script>
+    <script>/*__SONGLIST_JS__*/</script>
   </body>
 </html>

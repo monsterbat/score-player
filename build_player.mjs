@@ -2,9 +2,10 @@
 // 把 alphaTab、樂譜字型、音源、所有樂譜檔,全部塞進一份 output/score_player.html。
 // 為什麼要塞成一份:開一個網址就能用,不會發生「少帶了旁邊某個檔」的問題。
 
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 const at = path.join(root, "node_modules", "@coderline", "alphatab", "dist");
@@ -15,10 +16,14 @@ const paths = {
   icons: path.join(root, "web", "icons.js"),
   app: path.join(root, "web", "player.js"),
   editor: path.join(root, "web", "editor.js"),
+  editorScore: path.join(root, "web", "editor_score.js"),
   saxfingering: path.join(root, "web", "saxfingering.js"),
   theory: path.join(root, "web", "theory.js"),
   fretboard: path.join(root, "web", "fretboard.js"),
   keydetect: path.join(root, "web", "keydetect.js"),
+  retune: path.join(root, "web", "retune.js"),
+  songlist: path.join(root, "web", "songlist.js"),
+  folders: path.join(root, "web", "folders.js"),
   alphatab: path.join(at, "alphaTab.min.js"),
   font: path.join(at, "font", "Bravura.woff2"),
   // sf3 比 sf2 小了 37%(977KB vs 1.35MB),聽起來一樣,所以用 sf3。
@@ -47,13 +52,41 @@ const songFiles = [
 ];
 if (!songFiles.length) throw new Error("scores/ 裡一份樂譜都沒有");
 
-const library = songFiles.map((file) => ({
-  file: path.basename(file),
-  // 標題留空,讓 alphaTab 從檔案內容自己讀 ——  不要在這裡再抄一份會過期的歌名。
-  title: path.basename(file, path.extname(file)).replace(/_/g, " "),
-  artist: "",
-  data: fs.readFileSync(file).toString("base64"),
-}));
+// 每一首是哪天放進來的(曲目清單的「最新加入」照這個排):git 第一次出現的那天;
+// 還沒 commit、或沒有 git 歷史(例如只抓了最新一版)時,用檔案日期。
+const addedOn = (file) => {
+  try {
+    const out = execFileSync("git", ["log", "--follow", "--diff-filter=A", "--format=%cs", "--", file],
+      { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim().split("\n").pop();
+    if (/^\d{4}-\d{2}-\d{2}$/.test(out)) return out;
+  } catch { /* 沒有 git:用檔案日期 */ }
+  return fs.statSync(file).mtime.toISOString().slice(0, 10);
+};
+
+// 曲目清單上寫譜裡的歌名與歌手(不是檔名),用 alphaTab 自己讀檔案。
+// 讀不到,或兩份譜歌名歌手一模一樣(同一首的不同份),就用檔名分辨。檔名帶「(AI起稿)」的一定寫出來。
+const alphaTab = await import(pathToFileURL(path.join(at, "alphaTab.mjs")).href).catch(() => null);
+const fromFileName = (file) => path.basename(file, path.extname(file)).replace(/_/g, " ");
+const readInfo = (file) => {
+  try {
+    const settings = new alphaTab.Settings();
+    settings.importer.encoding = /\.(gp3|gp4|gp5)$/i.test(file) ? "windows-1252" : "utf-8";
+    const score = alphaTab.importer.ScoreLoader.loadScoreFromBytes(new Uint8Array(fs.readFileSync(file)), settings);
+    const clean = (text) => String(text ?? "").trim().replace(/^['"「『](.*)['"」』]$/, "$1").trim();
+    const title = clean(score.title);
+    return title ? { title, artist: clean(score.artist) } : null;
+  } catch {
+    return null;
+  }
+};
+const infos = songFiles.map((file) => readInfo(file));
+const library = songFiles.map((file, i) => {
+  const info = infos[i];
+  const twin = info && infos.some((other, j) => j !== i && other && other.title === info.title && other.artist === info.artist);
+  let { title, artist } = info && !twin ? info : { title: fromFileName(file), artist: "" };
+  if (/\(AI起稿\)/.test(path.basename(file)) && !title.includes("(AI起稿)")) title += " (AI起稿)";
+  return { file: path.basename(file), title, artist, added: addedOn(file), data: fs.readFileSync(file).toString("base64") };
+});
 
 const escapeScript = (value) => value.replaceAll("</script", "<\\/script");
 const assets = {
@@ -71,17 +104,24 @@ const replacements = {
   "/*__ICONS_JS__*/": escapeScript(fs.readFileSync(paths.icons, "utf8")),
   "/*__PLAYER_JS__*/": escapeScript(fs.readFileSync(paths.app, "utf8")),
   "/*__EDITOR_JS__*/": escapeScript(fs.readFileSync(paths.editor, "utf8")),
+  "/*__EDITOR_SCORE_JS__*/": escapeScript(fs.readFileSync(paths.editorScore, "utf8")),
   // 薩克斯風要排在指板前面 —— 指板會去呼叫 window.scoreSaxFingering。
   "/*__SAXFINGERING_JS__*/": escapeScript(fs.readFileSync(paths.saxfingering, "utf8")),
   "/*__THEORY_JS__*/": escapeScript(fs.readFileSync(paths.theory, "utf8")),
   "/*__FRETBOARD_JS__*/": escapeScript(fs.readFileSync(paths.fretboard, "utf8")),
   "/*__KEYDETECT_JS__*/": escapeScript(fs.readFileSync(paths.keydetect, "utf8")),
+  // 我的吉他要排在編輯器後面 —— 它改譜走編輯器的排隊與重畫
+  "/*__RETUNE_JS__*/": escapeScript(fs.readFileSync(paths.retune, "utf8")),
+  // 我的資料夾要排在曲目清單前面 —— 曲目清單一開始就會去問它記了哪些資料夾
+  "/*__FOLDERS_JS__*/": escapeScript(fs.readFileSync(paths.folders, "utf8")),
+  // 曲目清單要排在最後 —— 打開播放器先開哪一首由它決定(等全部載完才開始)
+  "/*__SONGLIST_JS__*/": escapeScript(fs.readFileSync(paths.songlist, "utf8")),
 };
 
 let html = fs.readFileSync(paths.template, "utf8");
 for (const [marker, value] of Object.entries(replacements)) {
   if (!html.includes(marker)) throw new Error(`樣板裡少了這個記號:${marker}`);
-  html = html.replace(marker, value);
+  html = html.replace(marker, () => value);
 }
 
 fs.mkdirSync(path.dirname(paths.output), { recursive: true });

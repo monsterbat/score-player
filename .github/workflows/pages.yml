@@ -25,9 +25,14 @@ jobs:
           cache: npm
       - run: npm ci --omit=dev
       - run: npm run build
+      # 高音質音源(MuseScore General,MIT,約 40MB)放在網頁旁邊,使用者選「高音質」才下載。
+      # 下載失敗不擋發佈:播放器會講「這個網站沒有放高音質音源」,標準音源照常能用。
+      - run: node fetch_soundfont.mjs || echo "::warning::高音質音源下載失敗,這次發佈只有標準音源"
       - run: |
-          mkdir _site
+          mkdir -p _site/soundfonts
           cp output/score_player.html _site/index.html
+          cp soundfonts/GeneralUser-GS_License.txt _site/soundfonts/
+          if [ -f soundfonts/GeneralUser-GS.sf2 ]; then cp soundfonts/GeneralUser-GS.sf2 _site/soundfonts/; fi
       - uses: actions/upload-pages-artifact@v5
         with:
           path: _site

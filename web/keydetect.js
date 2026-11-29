@@ -10,7 +10,10 @@
 // Krumhansl & Kessler (1982) 量出來的調性輪廓。不要自己改這些數字。
 const MAJOR_PROFILE = [6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88];
 const MINOR_PROFILE = [6.33, 2.68, 3.52, 5.38, 2.60, 3.53, 2.54, 4.75, 3.98, 2.69, 3.34, 3.17];
-const PITCH_NAMES_ZH = ["C", "C♯/D♭", "D", "D♯/E♭", "E", "F", "F♯/G♭", "G", "G♯/A♭", "A", "A♯/B♭", "B"];
+// 調名用一般樂譜最常見的寫法(D♭ 大調、C♯ 小調),不寫「C♯/D♭」那種兩個並列的
+const MAJOR_NAMES = ["C", "D♭", "D", "E♭", "E", "F", "F♯", "G", "A♭", "A", "B♭", "B"];
+const MINOR_NAMES = ["C", "C♯", "D", "E♭", "E", "F", "F♯", "G", "G♯", "A", "B♭", "B"];
+const keyName = (root, minor) => `${(minor ? MINOR_NAMES : MAJOR_NAMES)[root]} ${minor ? "小調" : "大調"}`;
 
 // 譜上寫的調號 → 調名。keySignature 是升降記號的數量,負數是降記號。
 const MAJOR_BY_FIFTHS = {
@@ -89,55 +92,104 @@ function detectKey(score, trackIndexes) {
   const best = results[0];
   const second = results[1];
   return {
-    name: `${PITCH_NAMES_ZH[best.root]} ${best.mode}`,
+    name: keyName(best.root, best.mode === "小調"),
+    root: best.root,
+    minor: best.mode === "小調",
     score: best.score,
-    runnerUp: `${PITCH_NAMES_ZH[second.root]} ${second.mode}`,
+    runnerUp: keyName(second.root, second.mode === "小調"),
     gap: best.score - second.score,
     notes,
   };
 }
 
-function writtenKey(score) {
+function writtenKeyInfo(score) {
   const first = score.masterBars[0];
   if (!first) return null;
   const fifths = first.keySignature;
   const minor = first.keySignatureType === 1;   // 0 大調 1 小調
   const table = minor ? MINOR_BY_FIFTHS : MAJOR_BY_FIFTHS;
   const name = table[String(fifths)];
-  return name ? `${name} ${minor ? "小調" : "大調"}` : null;
+  if (!name) return null;
+  const root = ((((fifths * 7) + (minor ? 9 : 0)) % 12) + 12) % 12;
+  return { name: `${name} ${minor ? "小調" : "大調"}`, root, minor };
+}
+
+function writtenKey(score) {
+  return writtenKeyInfo(score)?.name ?? null;
 }
 
 function refreshKey() {
   const score = state.api?.score;
   if (!score?.tracks?.length) return;
-  const written = writtenKey(score);
+  const written = writtenKeyInfo(score);
   // 用整首所有有音高的軌來算 —— 調性是這首歌的,不會因為你在看哪一軌而改變。
   const heard = detectKey(score);
 
   if (!heard) {
-    ui.keyBadge.innerHTML = written ? `${icon("key")}<span>調號 ${written}</span>` : "";
-    ui.keyBadge.title = "";
+    ui.keyBadge.innerHTML = written ? `${icon("key")}<span>調號 ${written.name}</span>` : "";
+    ui.keyBadge.title = written ? `譜上的調號是 ${written.name}。這首歌的音太少，程式沒辦法自己聽出是什麼調` : "";
     ui.keyBadge.hidden = !written;
     return;
   }
 
+  // 用音高比,不比字:G♭ 大調跟 F♯ 大調是同一個調,只是寫法不同
+  const same = Boolean(written) && written.root === heard.root && written.minor === heard.minor;
+  const name = same ? written.name : heard.name;
   // 把握程度:跟第二名差多少。差很少代表這首歌本身就在兩個調之間游移。
-  const sure = heard.gap >= 0.06 ? "" : "（不太確定）";
-  const same = written && written.replace(/[♯♭]/g, (m) => m) === heard.name;
+  const unsure = heard.gap < 0.06;
   ui.keyBadge.hidden = false;
-  ui.keyBadge.innerHTML = `${icon("key")}<span>${heard.name}${sure}</span>`;
+  ui.keyBadge.innerHTML = `${icon("key")}<span>${name}${unsure ? "（不太確定）" : ""}</span>`;
   ui.keyBadge.classList.toggle("is-mismatch", Boolean(written) && !same);
+  // 滑鼠停在上面時出現的說明。用白話寫:看的人多半只會彈、不一定懂樂理。
   ui.keyBadge.title = [
-    `聽起來像:${heard.name}(相關係數 ${heard.score.toFixed(2)},第二名 ${heard.runnerUp})`,
-    written ? `譜上標的調號:${written}` : "譜上沒有標調號",
-    `依據 ${heard.notes} 個音的時值統計(Krumhansl-Schmuckler)`,
-    Boolean(written) && !same ? "注意:兩者不一致。常見於轉調的歌,或譜的調號本來就標得不準" : "",
+    `這首歌的調：${name}`,
+    !written ? `譜上沒有寫調號，這是程式把整首 ${heard.notes} 個音聽過一遍，判斷最像的調。`
+      : same ? `程式把整首 ${heard.notes} 個音聽過一遍，最像 ${name}，跟譜上寫的調號一樣。`
+      : `橘色框：譜上的調號寫 ${written.name}，可是聽起來比較像 ${heard.name}。`
+        + (written.root === 0 && !written.minor
+          ? "這份譜多半是沒有設調號（沒設就是 C 大調），很多 Guitar Pro 譜都這樣，音符上的升降記號照樣是對的。"
+          : "常見原因：歌中途轉調，或譜的調號標錯了。"),
+    unsure ? `最像的跟第二像的 ${heard.runnerUp} 差不多，這首歌可能在兩個調之間來回。` : "",
   ].filter(Boolean).join("\n");
 }
 
 if (state.api) {
-  state.api.renderFinished.on(() => refreshKey());
+  state.api.renderFinished.on(() => {
+    refreshKey();
+    if (!keyPop.hidden) showKeyPop();   // 換歌之後說明跟著換
+  });
 }
+
+// 點調性徽章就在底下講它的意思。只靠滑鼠停著等瀏覽器跳說明,很多人不知道要停,手機上也停不了。
+const keyPop = document.createElement("div");
+keyPop.className = "key-pop";
+keyPop.hidden = true;
+keyPop.setAttribute("role", "note");
+document.body.append(keyPop);
+
+function showKeyPop() {
+  const lines = (ui.keyBadge.title || "").split("\n").filter(Boolean);
+  if (!lines.length || ui.keyBadge.hidden) { keyPop.hidden = true; return; }
+  keyPop.innerHTML = lines.map((line) => `<p>${line.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c])}</p>`).join("");
+  const r = ui.keyBadge.getBoundingClientRect();
+  keyPop.hidden = false;
+  keyPop.style.top = `${Math.round(r.bottom + 6)}px`;
+  keyPop.style.left = `${Math.round(Math.max(8, Math.min(r.left, window.innerWidth - keyPop.offsetWidth - 8)))}px`;
+}
+
+ui.keyBadge.setAttribute("role", "button");
+ui.keyBadge.tabIndex = 0;
+ui.keyBadge.addEventListener("click", () => (keyPop.hidden ? showKeyPop() : (keyPop.hidden = true)));
+ui.keyBadge.addEventListener("keydown", (event) => {
+  if (event.key !== "Enter") return;
+  event.preventDefault();
+  if (keyPop.hidden) showKeyPop();
+  else keyPop.hidden = true;
+});
+document.addEventListener("pointerdown", (event) => {
+  if (!keyPop.hidden && !keyPop.contains(event.target) && !ui.keyBadge.contains(event.target)) keyPop.hidden = true;
+}, true);
+document.addEventListener("keydown", (event) => { if (event.key === "Escape") keyPop.hidden = true; });
 
 window.scoreKey = {
   getSnapshot: () => {
@@ -147,6 +199,8 @@ window.scoreKey = {
       heard: score ? detectKey(score) : null,
       badge: ui.keyBadge.textContent,
       visible: !ui.keyBadge.hidden,
+      mismatch: ui.keyBadge.classList.contains("is-mismatch"),
+      popup: keyPop.hidden ? null : keyPop.textContent,
     };
   },
   detectKey,

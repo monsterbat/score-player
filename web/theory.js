@@ -45,6 +45,143 @@ function keyInfo(fifths, minor = false) {
   };
 }
 
+// ── 級數 ──────────────────────────────────────────────────
+// 從這首歌自己的主音算 1,大調小調都一樣:E 小調的 E 是 1、G 是 ♭3、B 是 5,
+// 剛好是 Em 和弦的組成音,也跟音階公式(小調 1 2 ♭3 4 5 ♭6 ♭7、藍調 1 ♭3 4 ♭5 5 ♭7)對得起來。
+// 只看離主音幾個半音,寫法照吉他教材常見的一套:♭2 ♭3 ♭5 ♭6 ♭7。
+const DEGREE_NAMES = ["1", "♭2", "2", "♭3", "3", "4", "♭5", "5", "♭6", "6", "♭7", "7"];
+
+function degreeName(pc, info) {
+  return DEGREE_NAMES[pcOf(pc - info.tonic)];
+}
+
+// ── 和弦名稱 ──────────────────────────────────────────────────
+// 把同時響的音收成音級,找一個根音讓它們剛好是某種和弦。最低音是根音的優先(C6 跟 Am7 同一組音,看低音決定)。
+// 低音不是根音就寫成轉位:C/E。認不出來就回 null,不硬猜。
+const CHORD_TYPES = [
+  ["", [0, 4, 7]], ["m", [0, 3, 7]], ["7", [0, 4, 7, 10]], ["maj7", [0, 4, 7, 11]], ["m7", [0, 3, 7, 10]],
+  ["dim", [0, 3, 6]], ["aug", [0, 4, 8]], ["sus4", [0, 5, 7]], ["sus2", [0, 2, 7]], ["6", [0, 4, 7, 9]],
+  ["m6", [0, 3, 7, 9]], ["m7♭5", [0, 3, 6, 10]], ["dim7", [0, 3, 6, 9]], ["add9", [0, 2, 4, 7]],
+  ["madd9", [0, 2, 3, 7]], ["7sus4", [0, 5, 7, 10]], ["mMaj7", [0, 3, 7, 11]], ["9", [0, 2, 4, 7, 10]],
+  ["maj9", [0, 2, 4, 7, 11]], ["m9", [0, 2, 3, 7, 10]], ["5", [0, 7]],
+];
+
+function chordName(pitches, info) {
+  const list = (pitches ?? []).filter(Number.isFinite);
+  const pcs = [...new Set(list.map(pcOf))];
+  if (pcs.length < 2 || !info) return null;
+  const bass = pcOf(Math.min(...list));
+  const key = (arr) => [...arr].sort((a, b) => a - b).join(",");
+  const match = (root, withFifth) => {
+    const set = new Set(pcs.map((p) => pcOf(p - root)));
+    if (withFifth) set.add(7);
+    const want = key(set);
+    return CHORD_TYPES.find(([, iv]) => key(iv) === want)?.[0];
+  };
+  const roots = [bass, ...pcs.filter((p) => p !== bass)];
+  for (const withFifth of [false, true]) {          // 第二輪:吉他常省略五音(C7 只彈 C E B♭)
+    for (const root of roots) {
+      const type = match(root, withFifth);
+      if (type === undefined || (withFifth && type === "5")) continue;
+      return info.names[root] + type + (bass !== root ? `/${info.names[bass]}` : "");
+    }
+  }
+  return null;
+}
+
+// ── 這個調的七個和弦(順階和弦)────────────────────────────────
+// 每個音級往上疊兩個三度(在音階裡隔一個音取),就是這個調自己的和弦。
+const ROMAN = ["I", "II", "III", "IV", "V", "VI", "VII"];
+function diatonicChords(info) {
+  const sc = info.scale;
+  return sc.map((root, i) => {
+    const third = sc[(i + 2) % 7];
+    const fifth = sc[(i + 4) % 7];
+    const t = pcOf(third - root);
+    const f = pcOf(fifth - root);
+    const type = t === 4 && f === 7 ? "" : t === 3 && f === 7 ? "m" : t === 3 && f === 6 ? "dim" : "aug";
+    const roman = type === "" || type === "aug" ? ROMAN[i] : ROMAN[i].toLowerCase();
+    return {
+      roman: roman + (type === "dim" ? "°" : type === "aug" ? "+" : ""),
+      name: info.names[root] + type,
+      notes: [root, third, fifth].map((p) => info.names[p]),
+    };
+  });
+}
+
+// ── 指板上要標哪一種音階 ────────────────────────────────────
+// key:這個調的七個音。pentatonic:五聲音階(大調用大調五聲,小調用小調五聲)。blues:主音上的藍調音階。
+// harmonic、dorian 蓋在小調的主音上(大調歌曲用它的關係小調),mixolydian 蓋在大調的主音上(小調歌曲用關係大調)。
+// 只收畫出來跟「大小調」不一樣的幾種:同一組音換個起點的調式(例如大調歌曲的多利安)點下去指板一模一樣,收了只是多一顆按鈕。
+const SCALE_KINDS = {
+  key: "大小調",
+  pentatonic: "五聲音階",
+  blues: "藍調音階",
+  harmonic: "和聲小調",
+  dorian: "多利安",
+  mixolydian: "米索利地安",
+};
+const SCALE_NOTES = {
+  key: "這首歌的調的七個音。",
+  pentatonic: "七個音拿掉兩個，剩五個，最常拿來即興獨奏。",
+  blues: "主音上的小調五聲，多一個降五度的音，藍調、搖滾獨奏常用。",
+  harmonic: "小調把第七個音升高半音，小調歌曲回到主和弦前常聽到。",
+  dorian: "小調把第六個音升高半音，聽起來比一般小調亮。",
+  mixolydian: "大調把第七個音降低半音，搖滾的反覆樂句常用。",
+};
+const SCALE_STEPS = {
+  blues: [0, 3, 5, 6, 7, 10],
+  harmonic: [0, 2, 3, 5, 7, 8, 11],
+  dorian: [0, 2, 3, 5, 7, 9, 10],
+  mixolydian: [0, 2, 4, 5, 7, 9, 10],
+};
+function scaleRoot(info, kind) {
+  if (kind === "harmonic" || kind === "dorian") return info.minor ? info.tonic : pcOf(info.tonic + 9);
+  if (kind === "mixolydian") return info.minor ? pcOf(info.tonic + 3) : info.tonic;
+  return info.tonic;
+}
+function scaleOf(info, kind = "key") {
+  if (kind === "pentatonic") return (info.minor ? [0, 3, 5, 7, 10] : [0, 2, 4, 7, 9]).map((s) => pcOf(info.tonic + s));
+  const steps = SCALE_STEPS[kind];
+  if (steps) {
+    const root = scaleRoot(info, kind);
+    return steps.map((s) => pcOf(root + s));
+  }
+  return info.scale;
+}
+// 按鈕下面那一行:「A 和聲小調：A B C D E F G♯。小調把第七個音升高半音…」
+function scaleText(info, kind = "key") {
+  if (!SCALE_KINDS[kind]) kind = "key";
+  if (!info) return SCALE_NOTES[kind];
+  const title = kind === "key" ? info.name : `${info.names[scaleRoot(info, kind)]} ${SCALE_KINDS[kind]}`;
+  return `${title}：${scaleNames(info, kind).join(" ")}。${SCALE_NOTES[kind]}`;
+}
+// 音名照音樂上的寫法:改過的那個音從原本的音名升降,不從調號借
+// (C 米索利地安寫 B♭ 不寫 A♯,A 和聲小調寫 G♯ 不寫 A♭,C 藍調寫 G♭ 不寫 F♯)
+function scaleNames(info, kind) {
+  const pcs = scaleOf(info, kind);
+  if (kind === "blues") {
+    let f = info.minor ? info.fifths : info.fifths - 3;    // 主音上的小調(同主音小調)
+    if (f < -7) f += 12;
+    const minor = keyInfo(f, true);
+    return pcs.map((pc, i) => (i === 3 ? flatName(minor.names[pcOf(pc + 1)]) : minor.names[pc]));
+  }
+  const fix = { harmonic: [6, sharpName, -1], dorian: [5, sharpName, -1], mixolydian: [6, flatName, 1] }[kind];
+  return pcs.map((pc, i) => (fix && i === fix[0] ? fix[1](info.names[pcOf(pc + fix[2])]) : info.names[pc]));
+}
+// 把音名升半音:G → G♯、F♯ → F𝄪、B♭ → B
+function sharpName(name) {
+  if (name.endsWith("♭")) return name.slice(0, -1);
+  if (name.endsWith("♯")) return `${name.slice(0, -1)}𝄪`;
+  return `${name}♯`;
+}
+// 把音名降半音:B → B♭、B♭ → B𝄫、F♯ → F
+function flatName(name) {
+  if (name.endsWith("♯")) return name.slice(0, -1);
+  if (name.endsWith("♭")) return `${name.slice(0, -1)}𝄫`;
+  return `${name}♭`;
+}
+
 // 一句話講調號:「升 F♯ C♯」「降 B♭」「沒有升降記號」
 function accidentalText(info) {
   if (!info.accidentals.length) return "沒有升降記號";
@@ -131,7 +268,10 @@ function circleInfoHtml() {
   const count = info.accidentals.length;
   return `<p class="cof-key"><b>${info.name}</b>　調號 ${count ? `${count} 個${info.fifths > 0 ? "升" : "降"}記號：${info.accidentals.join(" ")}` : "沒有升降記號"}</p>` +
     `<p>音階：${info.scaleNames.join(" ")}</p>` +
-    `<p>關係${info.minor ? "大" : "小"}調：${info.relative}，用同一組升降記號</p>`;
+    `<p>關係${info.minor ? "大" : "小"}調：${info.relative}，用同一組升降記號</p>` +
+    `<p class="cof-sub">這個調的七個和弦</p><table class="cof-chords">` +
+    diatonicChords(info).map((c) => `<tr><td>${c.roman}</td><td><b>${c.name}</b></td><td>${c.notes.join(" ")}</td></tr>`).join("") +
+    "</table>";
 }
 
 function renderCircle() {
@@ -165,6 +305,12 @@ window.scoreTheory = {
   keyInfo,
   accidentalText,
   openCircle,
+  degreeName,
+  chordName,
+  diatonicChords,
+  scaleOf,
+  scaleText,
+  SCALE_KINDS,
   getSnapshot: () => ({
     open: !!document.querySelector("#circle")?.open,
     slots: document.querySelectorAll("#circle-chart .cof-slot").length,
