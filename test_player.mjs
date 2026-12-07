@@ -48,11 +48,11 @@ const libraryStore = {
   serveRecent: false, recent: [], posts: 0,
   songs: [
     { title: "測試歌甲", artist: "測試歌手", group: "zh", files: [
-      { name: "甲.musicxml", dir: "測試", url: "/_tool/test/Ode_to_Joy_sax.musicxml", enc: "", added: "2099-01-02" },
-      { name: "甲-第二份.musicxml", dir: "測試/第二份", url: "/_tool/test/v2/Ode_to_Joy_sax.musicxml", enc: "windows-1252", added: "2001-01-01" },
+      { name: "甲.musicxml", dir: "測試", url: "/_tool/test/Ode_to_Joy_Demo.musicxml", enc: "", added: "2099-01-02" },
+      { name: "甲-第二份.musicxml", dir: "測試/第二份", url: "/_tool/test/v2/Ode_to_Joy_Demo.musicxml", enc: "windows-1252", added: "2001-01-01" },
     ] },
     { title: "Test Song B", artist: "", group: "en", files: [
-      { name: "b.musicxml", dir: "", url: "/_tool/test/b/Ode_to_Joy_sax.musicxml", enc: "", added: "2001-01-02" },
+      { name: "b.musicxml", dir: "", url: "/_tool/test/b/Ode_to_Joy_Demo.musicxml", enc: "", added: "2001-01-02" },
     ] },
     { title: "讀不到的歌", artist: "", group: "ja", files: [
       { name: "missing.gp5", dir: "", url: "/_tool/test/missing.gp5", enc: "", added: "" },
@@ -1678,15 +1678,34 @@ try {
   check(`指法表跟人工核對過的 9 個音相符(表上 ${chart.notes} 個音,${chart.range[0]}~${chart.range[1]})`,
     chart.bad.length === 0 && chart.notes === 34, JSON.stringify(chart.bad));
 
-  // 清單上的標籤是檔名去掉底線,不是檔名本身(Ode_to_Joy_sax → "Ode to Joy sax")。
-  const saxIndex = songs.findIndex((label) => /sax/i.test(label));
-  check("曲目清單有薩克斯風那首", saxIndex >= 0, songs.join(" / "));
+  // 公版 Demo 曲:鋼琴音色、G 大調一般樂理、標註 Demo。
+  const demoIndex = songs.findIndex((label) => /ode to joy/i.test(label));
+  check("曲目清單有標註 Demo 的快樂頌", demoIndex >= 0 && /demo/i.test(songs[demoIndex]), songs.join(" / "));
   // 只有一首曲子時(公開版),那首本來就是目前的曲子,不必切換。
-  if ((await snapshot()).songIndex !== saxIndex) {
-    await pickSong(page, saxIndex);
+  if ((await snapshot()).songIndex !== demoIndex) {
+    await pickSong(page, demoIndex);
   }
-  await page.waitForFunction((i) => window.scorePlayer.getSnapshot().songIndex === i, saxIndex, { timeout: 60000 });
+  await page.waitForFunction((i) => window.scorePlayer.getSnapshot().songIndex === i, demoIndex, { timeout: 60000 });
   await rendered();
+  const demoMeta = await page.evaluate(() => ({
+    title: window.at.score.title,
+    program: window.at.score.tracks[0]?.playbackInfo?.program ?? -1,
+    tempo: window.at.score.tempo,
+  }));
+  check(`快樂頌 Demo 使用鋼琴音色(program=${demoMeta.program},標題 ${demoMeta.title})`,
+    demoMeta.program === 0 && /demo/i.test(demoMeta.title), JSON.stringify(demoMeta));
+
+  // 速度可大幅加速(不再卡在原速 150%,引擎上限 8 倍:88 BPM 可加速到 300+ BPM)
+  await page.evaluate(() => window.scorePlayer.setSpeedBpm(300));
+  await page.click("#speed-up");
+  const fastBpm = await page.evaluate(() => ({
+    value: Number(document.querySelector("#speed-bpm").value),
+    max: Number(document.querySelector("#speed-bpm").max),
+    ratio: window.scorePlayer.getSnapshot().speed,
+  }));
+  check(`速度可突破 150% 持續加速(原速 88 → 設 300 再按＋得 ${fastBpm.value},上限 ${fastBpm.max})`,
+    fastBpm.value === 301 && fastBpm.max >= 700 && fastBpm.ratio > 3, JSON.stringify(fastBpm));
+  await page.evaluate(() => window.scorePlayer.setSpeed(1));
   // 沒有弦的軌(薩克斯風、鋼琴)按「只看 TAB 譜」:以前整份排不出來,停在「正在排譜」
   {
     const r = await switchStave("Tab");
@@ -1710,7 +1729,7 @@ try {
       window.scoreFretboard.update([beat]);
       return window.scoreFretboard.getSnapshot();
     });
-    check(`薩克斯風軌預設也是吉他指板(${firstBeat.view},${firstBeat.positions.length} 個位置)`,
+    check(`鋼琴軌預設也是吉他指板(${firstBeat.view},${firstBeat.positions.length} 個位置)`,
       firstBeat.view === "guitar" && !firstBeat.sax && firstBeat.fromPitch && firstBeat.positions.length > 0,
       JSON.stringify(firstBeat));
     check(`吉他上的每個位置都是同一個音(${firstBeat.positions.map((p) => `空弦 ${p.open} + ${p.fret} 格`).join("、")} = ${firstBeat.concert})`,
@@ -1724,7 +1743,7 @@ try {
     await page.evaluate(() => window.scoreFretboard.update([]));   // 清掉,後面「播放時按鍵圖會亮」才是真的等到播放
   }
   await page.evaluate(() => window.scoreFretboard.setView("sax"));   // 選單先收起來了,功能還在
-  check("切到薩克斯風,薩克斯風軌就畫按鍵圖",
+  check("切到薩克斯風,照樣能畫按鍵圖",
     (await page.evaluate(() => window.scoreFretboard.getSnapshot())).sax,
     JSON.stringify(await page.evaluate(() => window.scoreFretboard.getSnapshot())));
 
@@ -2052,7 +2071,7 @@ try {
     const names = await vp.evaluate(() => [...document.querySelectorAll("#alphatab svg text")].map((t) => t.textContent));
     check(`按住 Command 點軌名,同時看兩軌,每一行寫軌名(${JSON.stringify(multi)})`,
       JSON.stringify(multi) === "[0,2]" && names.some((t) => t.includes((gp.trackNames ?? [])[2] ?? "Main")), JSON.stringify(multi));
-    await pickSong(vp, labels.findIndex((t) => /sax/i.test(t)));
+    await pickSong(vp, labels.findIndex((t) => /ode to joy/i.test(t)));
     await vp.waitForFunction((t) => window.scorePlayer.getSnapshot().title !== t, gp.title, { timeout: 30000 });
     await settled();
     await pickSong(vp, bfAt);
@@ -2556,8 +2575,8 @@ try {
       const s = window.scorePlayer.getSnapshot();
       return s.songKey === k && s.ready && document.querySelectorAll("#alphatab svg").length > 0;
     }, key, { timeout: 60000 });
-    const keyA1 = "n:/_tool/test/Ode_to_Joy_sax.musicxml";
-    const keyA2 = "n:/_tool/test/v2/Ode_to_Joy_sax.musicxml";
+    const keyA1 = "n:/_tool/test/Ode_to_Joy_Demo.musicxml";
+    const keyA2 = "n:/_tool/test/v2/Ode_to_Joy_Demo.musicxml";
 
     await sp.goto(base);
     await sp.waitForFunction(() => window.scorePlayer.getSnapshot().songKey?.startsWith("b:"), null, { timeout: 60000 });
@@ -2702,7 +2721,7 @@ try {
 
     // 從樂譜收藏頁點進來(?src=)的譜庫檔,一樣記進最近打開
     libraryStore.recent = [];
-    await sp.goto(`${base}?src=${encodeURIComponent("/_tool/test/v2/Ode_to_Joy_sax.musicxml")}`);
+    await sp.goto(`${base}?src=${encodeURIComponent("/_tool/test/v2/Ode_to_Joy_Demo.musicxml")}`);
     await waitKey(keyA2);
     await sp.waitForTimeout(300);
     check("?src= 開的譜庫檔記進最近打開", libraryStore.recent[0] === keyA2, JSON.stringify(libraryStore.recent));
@@ -2749,7 +2768,7 @@ try {
     await fp.goto(base);
     await fp.waitForFunction(() => window.scorePlayer.getSnapshot().songKey?.startsWith("b:"), null, { timeout: 60000 });
     await fp.evaluate(async () => {
-      const bytes = await (await fetch("/scores/Ode_to_Joy_sax.musicxml")).arrayBuffer();
+      const bytes = await (await fetch("/scores/Ode_to_Joy_Demo.musicxml")).arrayBuffer();
       const dir = await (await navigator.storage.getDirectory()).getDirectoryHandle("我的譜", { create: true });
       const put = async (d, name, data) => {
         const w = await (await d.getFileHandle(name, { create: true })).createWritable();
@@ -2798,8 +2817,8 @@ try {
     // 記不住資料夾的瀏覽器(Safari、Firefox 沒有選資料夾視窗):改用可以選資料夾的檔案框,只在這次有效
     const fixture = path.join(root, "tmp", "folder-fixture", "我的譜B");
     fs.mkdirSync(path.join(fixture, "子資料夾"), { recursive: true });
-    fs.copyFileSync(path.join(root, "scores", "Ode_to_Joy_sax.musicxml"), path.join(fixture, "練習曲 丙.musicxml"));
-    fs.copyFileSync(path.join(root, "scores", "Ode_to_Joy_sax.musicxml"), path.join(fixture, "子資料夾", "練習曲 丁.musicxml"));
+    fs.copyFileSync(path.join(root, "scores", "Ode_to_Joy_Demo.musicxml"), path.join(fixture, "練習曲 丙.musicxml"));
+    fs.copyFileSync(path.join(root, "scores", "Ode_to_Joy_Demo.musicxml"), path.join(fixture, "子資料夾", "練習曲 丁.musicxml"));
     const bp = await ctx.newPage();
     const bErrs = [];
     bp.on("pageerror", (e) => bErrs.push(e.message));
@@ -2951,19 +2970,19 @@ try {
       sessionStorage.setItem("__seeded", "1");
       // 舊版存過的紫色游標;記住的「看哪幾軌」比這份譜的軌數還多(檔案換過、軌變少)
       localStorage.setItem("scorePlayerLook", JSON.stringify({ cursorColor: "#9c36b5" }));
-      localStorage.setItem("scorePlayerTrackView", JSON.stringify({ "b:Ode_to_Joy_sax.musicxml": { indices: [1], names: ["x"] } }));
+      localStorage.setItem("scorePlayerTrackView", JSON.stringify({ "b:Ode_to_Joy_Demo.musicxml": { indices: [1], names: ["x"] } }));
     });
     const ap = await ctx.newPage();
     const aErrs = [];
     ap.on("pageerror", (e) => aErrs.push(e.message));
     await ap.goto(base);
     await ap.waitForFunction(() => window.scorePlayer?.getSnapshot().ready, null, { timeout: 60000 });
-    await ap.evaluate(() => window.scoreSongs.openKey("b:Ode_to_Joy_sax.musicxml"));
-    await ap.waitForFunction(() => window.scorePlayer.getSnapshot().songKey === "b:Ode_to_Joy_sax.musicxml" && window.scorePlayer.getSnapshot().ready, null, { timeout: 30000 })
+    await ap.evaluate(() => window.scoreSongs.openKey("b:Ode_to_Joy_Demo.musicxml"));
+    await ap.waitForFunction(() => window.scorePlayer.getSnapshot().songKey === "b:Ode_to_Joy_Demo.musicxml" && window.scorePlayer.getSnapshot().ready, null, { timeout: 30000 })
       .catch(() => {});
     const opened = await ap.evaluate(() => ({ s: window.scorePlayer.getSnapshot(), view: JSON.parse(localStorage.getItem("scorePlayerTrackView") ?? "{}") }));
     check(`記住的「看哪幾軌」對不上這份譜:照樣打得開,那筆記錄丟掉(${opened.s.songKey}、${opened.s.overlay ?? "沒有錯誤"})`,
-      opened.s.songKey === "b:Ode_to_Joy_sax.musicxml" && !opened.s.overlay && !opened.view["b:Ode_to_Joy_sax.musicxml"], JSON.stringify(opened));
+      opened.s.songKey === "b:Ode_to_Joy_Demo.musicxml" && !opened.s.overlay && !opened.view["b:Ode_to_Joy_Demo.musicxml"], JSON.stringify(opened));
     check(`舊版存的紫色游標不沿用(${opened.s.cursorColor})`, opened.s.cursorColor === "#e03131", opened.s.cursorColor);
     await ap.waitForFunction(() => window.scorePlayer.getSnapshot().playerReady, null, { timeout: 30000 });
     await ap.waitForTimeout(500);
@@ -3001,6 +3020,53 @@ try {
     const keys = await ap.evaluate(() => ({ fret: document.querySelector("#fretboard-key b")?.textContent ?? "", badge: document.querySelector("#key-badge")?.textContent.trim() ?? "" }));
     check(`沒寫調號的譜轉調 +2:指板的調(${keys.fret})跟上方調性(${keys.badge})一樣`, keys.fret.length > 0 && keys.badge.replace(/\s/g, "").includes(keys.fret.replace(/\s/g, "")), JSON.stringify(keys));
     await ap.evaluate(() => window.scoreRetune.reset());
+
+    // 指板分層重繪:同調弦換小節時只更新 .fret-notes 圖層,保留原本的 SVG 與 .fret-neck 節點
+    const fbBefore = await ap.evaluate(() => {
+      window.__fbSvg = document.querySelector("#fretboard svg.fret-svg");
+      window.__fbNeck = window.__fbSvg?.querySelector(".fret-neck") ?? null;
+      return Boolean(window.__fbSvg && window.__fbNeck);
+    });
+    await ap.click("#next-bar");
+    await ap.waitForTimeout(300);
+    const fbAfter = await ap.evaluate(() => {
+      const svg = document.querySelector("#fretboard svg.fret-svg");
+      const neck = svg?.querySelector(".fret-neck") ?? null;
+      const dots = [...(svg?.querySelectorAll(".fret-notes circle") ?? [])];
+      const svgNs = dots.every((el) => el.namespaceURI === "http://www.w3.org/2000/svg" && el.getBoundingClientRect().width > 0);
+      return { sameSvg: svg === window.__fbSvg, sameNeck: neck === window.__fbNeck, dots: dots.length, svgNs };
+    });
+    check("指板換拍時重用靜態琴頸 SVG 圖層,音符點正常繪製",
+      fbBefore && fbAfter.sameSvg && fbAfter.sameNeck && fbAfter.dots > 0 && fbAfter.svgNs, JSON.stringify({ fbBefore, fbAfter }));
+
+    // 外部樂譜音軌名與自訂吉他名含 HTML 字元時必須跳脫,不可執行或注入標籤
+    const xssMixer = await ap.evaluate(() => {
+      const track = window.at.score.tracks[0];
+      const origTrack = track.name;
+      track.name = 'Lead <img src=x onerror="window.__xssHit=1">';
+      document.querySelector("#mixer-button").click();
+      const mixerImgs = document.querySelectorAll("#mixer-rows img").length;
+      const mixerText = document.querySelector("#mixer-rows .name")?.textContent ?? "";
+      document.querySelector("#mixer").close();
+      track.name = origTrack;
+      return { hit: Boolean(window.__xssHit), mixerImgs, mixerText };
+    });
+    const origGuitars = await ap.evaluate(() => window.scoreRetune.getSnapshot().guitars);
+    const savedXss = await ap.evaluate((list) =>
+      window.scoreRetune.saveGuitars([...list, { id: "gxsstest", name: "<b>DropD</b><img/>", kind: "electric", tuning: [64, 59, 55, 50, 45, 38] }]), origGuitars);
+    await ap.evaluate(() => window.scoreRetune.setGuitar("gxsstest"));
+    await ap.waitForFunction(() => window.scoreRetune.getSnapshot().applied && (document.querySelector("#retune-text")?.textContent ?? "").includes("DropD"), null, { timeout: 10000 });
+    const xssBar = await ap.evaluate(() => ({
+      barImgs: document.querySelectorAll("#retune-text img").length,
+      barBolds: [...document.querySelectorAll("#retune-text b")].filter((el) => el.textContent === "DropD").length,
+      barText: document.querySelector("#retune-text")?.textContent ?? "",
+    }));
+    await ap.evaluate(async (list) => { window.scoreRetune.reset(); await window.scoreRetune.saveGuitars(list); }, origGuitars);
+    check("音軌名與吉他名含特殊 HTML 字元時正確跳脫,不注入標籤",
+      !xssMixer.hit && xssMixer.mixerImgs === 0 && xssMixer.mixerText.includes("<img")
+      && savedXss.ok && xssBar.barImgs === 0 && xssBar.barBolds === 0 && xssBar.barText.includes("<b>DropD</b><img/>"),
+      JSON.stringify({ xssMixer, savedXss, xssBar }));
+
     check("稽核修正這一段沒有 JS 錯誤", aErrs.length === 0, aErrs.slice(0, 3).join(" | "));
     await ctx.close();
   }

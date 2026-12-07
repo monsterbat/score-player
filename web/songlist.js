@@ -43,9 +43,7 @@
   one(".song-search").insertAdjacentHTML("afterbegin", icon("search"));
   one("#folder-add").insertAdjacentHTML("afterbegin", icon("add"));
 
-  const esc = (text) => String(text ?? "").replace(/[&<>"']/g, (c) => ({
-    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
-  })[c]);
+  const esc = escapeHtml;
   const fold = (text) => String(text ?? "").normalize("NFKC").toLowerCase();
   const isDate = (text) => /^\d{4}-\d{2}-\d{2}$/.test(text ?? "");
 

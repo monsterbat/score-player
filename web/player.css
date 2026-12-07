@@ -525,7 +525,7 @@ body {
 .speed-stepper { display: inline-flex; align-items: center; padding: 3px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); }
 .speed-stepper:focus-within { border-color: var(--accent); }
 .speed input[type="number"] {
-  width: 46px;
+  width: 52px;
   padding: 2px 0;
   border: 0;
   border-radius: 6px;

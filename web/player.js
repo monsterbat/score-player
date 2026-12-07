@@ -3,6 +3,9 @@
 
 const one = (selector) => document.querySelector(selector);
 const all = (selector) => [...document.querySelectorAll(selector)];
+const escapeHtml = (text) => String(text ?? "").replace(/[&<>"']/g, (c) => ({
+  "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+})[c]);
 
 const ui = {
   app: one(".app"),
@@ -633,7 +636,7 @@ function renderTrackList(score) {
   ui.trackList.innerHTML = "";
   const pick = one("#track-pick");
   if (pick) {
-    pick.innerHTML = score.tracks.map((t) => `<option value="${t.index}">${(t.name || `音軌 ${t.index + 1}`).replace(/[<&]/g, "")}</option>`).join("")
+    pick.innerHTML = score.tracks.map((t) => `<option value="${t.index}">${escapeHtml(t.name || `音軌 ${t.index + 1}`)}</option>`).join("")
       + (score.tracks.length > 1 ? '<option value="all">全部顯示</option>' : "");
     pick.hidden = score.tracks.length < 2;
   }
@@ -1117,9 +1120,9 @@ function stepUpSpeed() {
 
 // ── 速度:直接寫每分鐘幾拍 ──
 // 練習時是定一個速度(例如 ♩ = 120),不是定百分比。原速用這一小節的速度記號;
-// 譜中途換速度時,整首照同一個比例放慢加快。範圍原速的 25%~150%。
+// 譜中途換速度時,整首照同一個比例放慢加快。範圍原速的 25%~800%(引擎上限 8 倍)。
 const SPEED_MIN = 0.25;
-const SPEED_MAX = 1.5;
+const SPEED_MAX = 8;
 function baseTempo() { return tempoAtBar(state.bar) || state.api?.score?.tempo || 120; }
 function paintSpeed() {
   const base = baseTempo();
@@ -1540,8 +1543,9 @@ function openMixer() {
     const percussion = track.staves?.[0]?.isPercussion ?? false;
     const row = document.createElement("div");
     row.className = `mixer-row${percussion ? " is-percussion" : ""}`;
+    const safeName = escapeHtml(track.name);
     row.innerHTML = `
-      <div class="name" title="${track.name}">${track.name}</div>
+      <div class="name" title="${safeName}">${safeName}</div>
       <select data-track="${track.index}" ${percussion ? "disabled" : ""}>
         ${percussion ? '<option>打擊組(固定)</option>' : instrumentOptions(info.program)}
       </select>

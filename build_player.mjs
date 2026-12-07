@@ -64,7 +64,7 @@ const addedOn = (file) => {
 };
 
 // 曲目清單上寫譜裡的歌名與歌手(不是檔名),用 alphaTab 自己讀檔案。
-// 讀不到,或兩份譜歌名歌手一模一樣(同一首的不同份),就用檔名分辨。檔名帶「(AI起稿)」的一定寫出來。
+// 讀不到,或兩份譜歌名歌手一模一樣(同一首的不同份),就用檔名分辨。檔名尾端的括號版本標記一律保留。
 const alphaTab = await import(pathToFileURL(path.join(at, "alphaTab.mjs")).href).catch(() => null);
 const fromFileName = (file) => path.basename(file, path.extname(file)).replace(/_/g, " ");
 const readInfo = (file) => {
@@ -84,7 +84,8 @@ const library = songFiles.map((file, i) => {
   const info = infos[i];
   const twin = info && infos.some((other, j) => j !== i && other && other.title === info.title && other.artist === info.artist);
   let { title, artist } = info && !twin ? info : { title: fromFileName(file), artist: "" };
-  if (/\(AI起稿\)/.test(path.basename(file)) && !title.includes("(AI起稿)")) title += " (AI起稿)";
+  const tag = /\([^)]+\)$/.exec(fromFileName(file))?.[0];
+  if (tag && !title.includes(tag)) title += ` ${tag}`;
   return { file: path.basename(file), title, artist, added: addedOn(file), data: fs.readFileSync(file).toString("base64") };
 });
 

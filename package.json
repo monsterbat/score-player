@@ -1,6 +1,6 @@
 {
   "name": "score-player",
-  "version": "1.0.0",
+  "version": "1.12.3",
   "private": true,
   "type": "module",
   "scripts": {
@@ -9,10 +9,10 @@
     "fetch-soundfont": "node fetch_soundfont.mjs"
   },
   "dependencies": {
-    "opensheetmusicdisplay": "2.1.2",
     "@coderline/alphatab": "^1.8.4"
   },
   "devDependencies": {
+    "opensheetmusicdisplay": "2.1.2",
     "playwright": "^1.62.1"
   }
 }

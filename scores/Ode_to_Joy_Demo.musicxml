@@ -1,26 +1,20 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE score-partwise PUBLIC "-//Recordare//DTD MusicXML 4.0 Partwise//EN" "http://www.musicxml.org/dtds/partwise.dtd">
 <!--
-  給薩克斯風看指法用的測試譜。
-
-  旋律來源:Mutopia 公版《Ode to Joy》16 小節教學版(G 大調)最高聲部,
-  經 Program/saxophone_score_making 逐音核對(見那個專案的 CHANGELOG 2026-08-16)。
-
-  ⚠️ 這份寫的是「記譜音」,就是薩克斯風譜上看到的音,跟 Yamaha 指法表同一套。
-  ⛔ 所以這裡沒有 transpose 元素 —— 加了的話播放器顯示的音會被移調,指法就查錯了。
-  中音薩克斯風實際吹出來比譜上低大六度,那是樂器的事。
+  Public-domain demo score: Ode to Joy (L. v. Beethoven), G major concert pitch, Acoustic Grand Piano.
+  Melody derived from Mutopia Project 16-bar instructional edition.
 -->
 <score-partwise version="4.0">
-  <work><work-title>Ode to Joy (Alto Sax)</work-title></work>
+  <work><work-title>Ode to Joy (Demo)</work-title></work>
   <identification>
     <creator type="composer">L. v. Beethoven</creator>
     <rights>Public domain (Mutopia Project)</rights>
   </identification>
   <part-list>
     <score-part id="P1">
-      <part-name>Alto Sax</part-name>
-      <score-instrument id="P1-I1"><instrument-name>Alto Saxophone</instrument-name></score-instrument>
-      <midi-instrument id="P1-I1"><midi-channel>1</midi-channel><midi-program>66</midi-program></midi-instrument>
+      <part-name>Piano</part-name>
+      <score-instrument id="P1-I1"><instrument-name>Acoustic Grand Piano</instrument-name></score-instrument>
+      <midi-instrument id="P1-I1"><midi-channel>1</midi-channel><midi-program>1</midi-program></midi-instrument>
     </score-part>
   </part-list>
   <part id="P1">

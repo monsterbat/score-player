@@ -648,7 +648,7 @@
     const r = rt.result;
     const missing = [...r.unplayable.entries()];
     const total = missing.reduce((sum, [, n]) => sum + n, 0);
-    const bits = [describe()];
+    const bits = [escapeHtml(describe())];
     if (total) bits.push(`<b class="retune-red">${total} 個音彈不到（紫色）</b>：${missing.map(([name, n]) => `${escapeHtml(name)} ${n}`).join("、")}`);
     else bits.push("全部彈得到");
     if (r.techniques) bits.push(`<b class="retune-yellow">${r.techniques} 處技巧拿掉（黃色）</b>`);
@@ -656,7 +656,6 @@
     ui2.barText.innerHTML = bits.join(" · ");
   }
 
-  const escapeHtml = (text) => String(text).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   // 給人看的調弦:由最粗那條寫到最細那條,吉他手習慣的寫法
   const tuningText = (tuning) => [...tuning].reverse().map(plainName).join(" ");
 

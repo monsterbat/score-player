@@ -220,58 +220,69 @@ function drawFretboard() {
   const noteX = (fret) => (fret === 0 ? (capo ? nutX + capo * cellW - 8 : nutX - 12) : fretX(fret + capo));
   const onNeck = (fret) => fret >= 0 && fret + capo <= FRETS;
 
+  // 靜態琴頸(品格線、圓點、弦、格號、移調夾)只在調弦/移調夾/總格數變動時重畫;
+  // 播放換拍只更新 .fret-notes 圖層,避免每拍銷毀並重建整張 SVG。
+  const neckKey = `${tuning.join(",")}|${capo}|${FRETS}`;
+  const existingSvg = ui.fretboard.firstElementChild;
+  const existingNotes = existingSvg?.dataset?.neckKey === neckKey ? existingSvg.querySelector(".fret-notes") : null;
+  let neckHtml = "";
+  if (!existingNotes) {
+    const neckParts = [];
+
+    // 品格線
+    for (let fret = 0; fret <= FRETS; fret += 1) {
+      const x = nutX + fret * cellW;
+      const isNut = fret === 0;
+      neckParts.push(
+        `<line x1="${x}" y1="${y(0)}" x2="${x}" y2="${y(strings - 1)}" ` +
+        `stroke="${isNut ? "#9aa5b6" : "#5a6273"}" stroke-width="${isNut ? 4 : 1.2}"/>`,
+      );
+    }
+
+    // 指板上的圓點記號
+    const midY = (y(0) + y(strings - 1)) / 2;
+    for (const fret of MARKER_FRETS) {
+      if (fret > FRETS) continue;
+      neckParts.push(`<circle cx="${fretX(fret)}" cy="${midY}" r="3.5" fill="#4a5364"/>`);
+    }
+    for (const fret of DOUBLE_MARKERS) {
+      if (fret > FRETS) continue;
+      const gap = rowH * 1.2;
+      neckParts.push(`<circle cx="${fretX(fret)}" cy="${midY - gap}" r="3.5" fill="#4a5364"/>`);
+      neckParts.push(`<circle cx="${fretX(fret)}" cy="${midY + gap}" r="3.5" fill="#4a5364"/>`);
+    }
+
+    // 弦與空弦音名
+    tuning.forEach((open, index) => {
+      const rowY = y(index);
+      const thickness = 0.9 + (index / Math.max(1, strings - 1)) * 1.5;   // 低音弦畫粗一點
+      neckParts.push(
+        `<line x1="${nutX}" y1="${rowY}" x2="${width - 12}" y2="${rowY}" stroke="#8793a3" stroke-width="${thickness}"/>`,
+      );
+      neckParts.push(
+        `<text x="${left}" y="${rowY + 4}" text-anchor="middle" font-size="11" ` +
+        `font-family="ui-monospace,monospace" fill="#9aa5b6">${fretNoteName(open, tuning)}</text>`,
+      );
+    });
+
+    // 格號
+    for (const fret of [1, 3, 5, 7, 9, 12, 15, 17, 19, 21, 24]) {
+      if (fret > FRETS) continue;
+      neckParts.push(
+        `<text x="${fretX(fret)}" y="${height - 1}" text-anchor="middle" font-size="9" fill="#6b7686">${fret}</text>`,
+      );
+    }
+
+    // 移調夾:畫在夾的那一格的品格線上,寫「夾 N」
+    if (capo > 0) {
+      const cx = nutX + capo * cellW - 3;
+      neckParts.push(`<rect class="fret-capo" x="${cx - 3}" y="${y(0) - 7}" width="6" height="${y(strings - 1) - y(0) + 14}" rx="3" fill="#c9a227"/>`);
+      neckParts.push(`<text x="${cx}" y="${y(0) - 9}" text-anchor="middle" font-size="9" font-weight="700" fill="#e6c34a">夾 ${capo}</text>`);
+    }
+    neckHtml = neckParts.join("");
+  }
+
   const parts = [];
-
-  // 品格線
-  for (let fret = 0; fret <= FRETS; fret += 1) {
-    const x = nutX + fret * cellW;
-    const isNut = fret === 0;
-    parts.push(
-      `<line x1="${x}" y1="${y(0)}" x2="${x}" y2="${y(strings - 1)}" ` +
-      `stroke="${isNut ? "#9aa5b6" : "#5a6273"}" stroke-width="${isNut ? 4 : 1.2}"/>`,
-    );
-  }
-
-  // 指板上的圓點記號
-  const midY = (y(0) + y(strings - 1)) / 2;
-  for (const fret of MARKER_FRETS) {
-    if (fret > FRETS) continue;
-    parts.push(`<circle cx="${fretX(fret)}" cy="${midY}" r="3.5" fill="#4a5364"/>`);
-  }
-  for (const fret of DOUBLE_MARKERS) {
-    if (fret > FRETS) continue;
-    const gap = rowH * 1.2;
-    parts.push(`<circle cx="${fretX(fret)}" cy="${midY - gap}" r="3.5" fill="#4a5364"/>`);
-    parts.push(`<circle cx="${fretX(fret)}" cy="${midY + gap}" r="3.5" fill="#4a5364"/>`);
-  }
-
-  // 弦與空弦音名
-  tuning.forEach((open, index) => {
-    const rowY = y(index);
-    const thickness = 0.9 + (index / Math.max(1, strings - 1)) * 1.5;   // 低音弦畫粗一點
-    parts.push(
-      `<line x1="${nutX}" y1="${rowY}" x2="${width - 12}" y2="${rowY}" stroke="#8793a3" stroke-width="${thickness}"/>`,
-    );
-    parts.push(
-      `<text x="${left}" y="${rowY + 4}" text-anchor="middle" font-size="11" ` +
-      `font-family="ui-monospace,monospace" fill="#9aa5b6">${fretNoteName(open, tuning)}</text>`,
-    );
-  });
-
-  // 格號
-  for (const fret of [1, 3, 5, 7, 9, 12, 15, 17, 19, 21, 24]) {
-    if (fret > FRETS) continue;
-    parts.push(
-      `<text x="${fretX(fret)}" y="${height - 1}" text-anchor="middle" font-size="9" fill="#6b7686">${fret}</text>`,
-    );
-  }
-
-  // 移調夾:畫在夾的那一格的品格線上,寫「夾 N」
-  if (capo > 0) {
-    const cx = nutX + capo * cellW - 3;
-    parts.push(`<rect class="fret-capo" x="${cx - 3}" y="${y(0) - 7}" width="6" height="${y(strings - 1) - y(0) + 14}" rx="3" fill="#c9a227"/>`);
-    parts.push(`<text x="${cx}" y="${y(0) - 9}" text-anchor="middle" font-size="9" font-weight="700" fill="#e6c34a">夾 ${capo}</text>`);
-  }
 
   // 正在按的位置
   // alphaTab 的弦號:1 是最低音那條(六線譜最下面一條),往上遞增。
@@ -399,8 +410,14 @@ function drawFretboard() {
     );
   }
 
-  ui.fretboard.innerHTML =
-    `<svg viewBox="0 0 ${width} ${height}" role="img" aria-label="吉他指板">${parts.join("")}</svg>`;
+  const notesHtml = parts.join("");
+  if (existingNotes) {
+    existingNotes.innerHTML = notesHtml;
+  } else {
+    ui.fretboard.innerHTML =
+      `<svg class="fret-svg" data-neck-key="${neckKey}" viewBox="0 0 ${width} ${height}" role="img" aria-label="吉他指板">` +
+      `<g class="fret-neck">${neckHtml}</g><g class="fret-notes">${notesHtml}</g></svg>`;
+  }
 }
 
 // 正在響的那幾拍 → 指板上該亮哪幾點

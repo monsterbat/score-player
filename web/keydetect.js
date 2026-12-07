@@ -170,7 +170,7 @@ document.body.append(keyPop);
 function showKeyPop() {
   const lines = (ui.keyBadge.title || "").split("\n").filter(Boolean);
   if (!lines.length || ui.keyBadge.hidden) { keyPop.hidden = true; return; }
-  keyPop.innerHTML = lines.map((line) => `<p>${line.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c])}</p>`).join("");
+  keyPop.innerHTML = lines.map((line) => `<p>${escapeHtml(line)}</p>`).join("");
   const r = ui.keyBadge.getBoundingClientRect();
   keyPop.hidden = false;
   keyPop.style.top = `${Math.round(r.bottom + 6)}px`;
