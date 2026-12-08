@@ -259,7 +259,9 @@
         <p id="song-where" class="dlg-note"></p>
         <label class="btn song-add" for="score-file" title="開一個電腦裡的譜檔" data-icon="open">開啟檔案</label>
         <button id="folder-add" class="btn song-add" type="button" title="把你電腦裡放譜的資料夾加進清單。譜不會上傳">加入資料夾</button>
+        <button id="inbox-pull" class="btn song-add" type="button" data-icon="inbox" hidden title="把下載資料夾裡的 Guitar Pro 檔搬進譜庫">收進譜庫</button>
       </div>
+      <p id="inbox-note" class="dlg-note inbox-note" hidden></p>
       <div id="song-list" class="song-list"></div>
     </dialog>
 
@@ -299,6 +301,7 @@
           <tr><td>換一首</td><td>點左上角的歌名。可搜尋，上方是最近打開、最新加入</td></tr>
           <tr><td>開電腦裡的檔</td><td>曲目清單上方「開啟檔案」</td></tr>
           <tr><td>列出電腦裡的譜</td><td>曲目清單上方「加入資料夾」。譜不會上傳</td></tr>
+          <tr><td>收進剛下載的譜</td><td>曲目清單上方「收進譜庫」。只有接了譜庫的網站才有</td></tr>
           <tr><td>譜的種類</td><td>右上角：五線+TAB、TAB、五線</td></tr>
           <tr><td>只看一軌</td><td>點左邊的軌名。每首歌會記住</td></tr>
           <tr><td>同時看幾軌</td><td>按住 Command 點軌名</td></tr>
@@ -355,7 +358,7 @@
         </table>
       </section>
 
-      <p class="guide-version">v1.12.3</p>
+      <p class="guide-version">v1.13.0</p>
     </dialog>
 
     <!-- 音色:每一軌各自挑樂器與音量,像 Guitar Pro 的混音台 -->

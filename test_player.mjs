@@ -85,6 +85,20 @@ const server = http.createServer((request, response) => {
       ok: true, songs: libraryStore.songs, generated: "2099-01-02 06:00",
       recent: libraryStore.serveRecent ? libraryStore.recent : [],
     }));
+  } else if (request.url === "/api/score_inbox" && request.method === "POST") {
+    // 假裝成搬好一首:清單多一首「我下載的譜」,回網站會講的那句話
+    libraryStore.inboxPosts = (libraryStore.inboxPosts ?? 0) + 1;
+    if (!libraryStore.songs.some((s) => s.group === "dl")) {
+      libraryStore.songs.push({ title: "剛下載的歌", artist: "下載歌手", group: "dl", files: [
+        { name: "剛下載的歌.musicxml", dir: "我下載的譜", url: "/_tool/test/dl/Ode_to_Joy_Demo.musicxml", enc: "", added: "2099-01-03" },
+      ] });
+      response.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({
+        ok: true, state: "done", moved: [{ name: "剛下載的歌.musicxml", saved_as: "剛下載的歌.musicxml" }],
+        already: [], waiting: [], errors: [], msg: "收進 1 首:剛下載的歌" }));
+    } else {
+      response.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({
+        ok: false, state: "unreachable", moved: [], already: [], waiting: [], errors: [], msg: "連不到放下載的電腦,這次沒搬" }));
+    }
   } else if (request.url === "/api/score_recent" && request.method === "POST") {
     let body = "";
     request.on("data", (c) => { body += c; });
@@ -1679,7 +1693,7 @@ try {
     chart.bad.length === 0 && chart.notes === 34, JSON.stringify(chart.bad));
 
   // 公版 Demo 曲:鋼琴音色、G 大調一般樂理、標註 Demo。
-  const demoIndex = songs.findIndex((label) => /ode to joy/i.test(label));
+  const demoIndex = songs.findIndex((label) => /ode to joy.*demo/i.test(label));
   check("曲目清單有標註 Demo 的快樂頌", demoIndex >= 0 && /demo/i.test(songs[demoIndex]), songs.join(" / "));
   // 只有一首曲子時(公開版),那首本來就是目前的曲子,不必切換。
   if ((await snapshot()).songIndex !== demoIndex) {
@@ -2725,6 +2739,24 @@ try {
     await waitKey(keyA2);
     await sp.waitForTimeout(300);
     check("?src= 開的譜庫檔記進最近打開", libraryStore.recent[0] === keyA2, JSON.stringify(libraryStore.recent));
+
+    // 收進譜庫:有譜庫的網站才有這顆;按了清單馬上多一組「我下載的譜」;第二次網站說沒搬,用警告色講出來
+    await sp.click("#song-button");
+    check("有譜庫:看得到「收進譜庫」", await sp.isVisible("#inbox-pull"));
+    await sp.click("#inbox-pull");
+    await sp.waitForSelector("#song-list [data-group='dl']", { timeout: 10000 });
+    const dlNote = await sp.textContent("#inbox-note");
+    const dlRows = await sp.$$eval("#song-list [data-group='dl'] .song-pick", (els) => els.map((e) => e.textContent));
+    check("按「收進譜庫」:顯示網站回的那句話,清單多一組我下載的譜",
+      dlNote.includes("收進 1 首") && dlRows.some((t) => t.includes("剛下載的歌")) && libraryStore.inboxPosts === 1,
+      `${dlNote} / ${dlRows.join("、")}`);
+    await sp.screenshot({ path: path.join(root, "tmp/player-inbox.png") });
+    await sp.click("#inbox-pull");
+    await sp.waitForFunction(() => document.querySelector("#inbox-note")?.textContent.includes("沒搬"), null, { timeout: 10000 });
+    check("網站說沒搬:用警告色講出來,按鈕可以再按",
+      await sp.$eval("#inbox-note", (el) => el.classList.contains("is-warn")) && !(await sp.$eval("#inbox-pull", (b) => b.disabled)));
+    libraryStore.songs = libraryStore.songs.filter((s) => s.group !== "dl");
+    await sp.keyboard.press("Escape");
     check("曲目清單沒有 JS 錯誤", errs.length === 0, errs.join(" | "));
     libraryStore.serveRecent = false;
 
@@ -2746,6 +2778,7 @@ try {
     const stored = await np.evaluate(() => localStorage.getItem("scorePlayerRecent"));
     check("沒有譜庫入口:最近打開記在瀏覽器,不送到伺服器",
       (stored ?? "").includes("b:") && libraryStore.posts === postsBefore, `${stored} / ${libraryStore.posts - postsBefore}`);
+    check("沒有譜庫入口:看不到「收進譜庫」", await np.$eval("#inbox-pull", (b) => b.hidden));
     check("沒有譜庫入口:沒有 JS 錯誤", npErrs.length === 0, npErrs.join(" | "));
     await ctx.close();
   }

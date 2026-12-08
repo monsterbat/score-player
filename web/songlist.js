@@ -7,16 +7,20 @@
 //
 // 「我的資料夾」:使用者自己在這台電腦選的資料夾(folders.js),每個資料夾一組,可以加、重新整理、拿掉。
 //
+// 「收進譜庫」:網站有譜庫時才出現。按了請網站把下載資料夾裡的 Guitar Pro 檔搬進譜庫(/api/score_inbox),
+//    搬哪裡、搬什麼由網站決定,這裡只送「跑一次」、顯示網站回的一句話,再重新讀一次清單。
+//
 // 每一份譜有一個 key:內建的是 b:<檔名>,譜庫的是 n:<網址>,自己的資料夾是 f:<代號>/<路徑>。「最近打開」記的就是 key。
 
 (() => {
   const API_LIBRARY = "/api/score_library";
   const API_RECENT = "/api/score_recent";
+  const API_INBOX = "/api/score_inbox";
   const LOCAL_KEY = "scorePlayerRecent";
   const SHOW = 5;          // 最近打開、最新加入各列幾首
   const KEEP = 10;         // 最近打開最多記幾首
   const GROUPS = [
-    ["builtin", "播放器內建"], ["zh", "中文"], ["ja", "日文"], ["en", "英文"],
+    ["builtin", "播放器內建"], ["dl", "我下載的譜"], ["zh", "中文"], ["ja", "日文"], ["en", "英文"],
     ["x", "分不出語言"], ["new", "還沒分類"],
   ];
   // GitHub 上的公開網頁沒有譜庫,也沒有地方存最近打開(去問只會在主控台留一行 404)
@@ -27,6 +31,8 @@
   const search = one("#song-search");
   const list = one("#song-list");
   const where = one("#song-where");
+  const inbox = one("#inbox-pull");
+  const inboxNote = one("#inbox-note");
 
   const sl = {
     rows: [],              // 一首歌一行:{ title, artist, group, files: [{ key, name, dir, url?, enc?, index?, added }] }
@@ -104,29 +110,65 @@
     try { return cleanKeys(JSON.parse(localStorage.getItem(LOCAL_KEY) ?? "[]")); } catch { return []; }
   }
 
+  // 問網站要譜庫清單。拿到回 true;這個網站沒有譜庫回 false
+  async function fetchLibrary() {
+    const stop = new AbortController();
+    const timer = setTimeout(() => stop.abort(), 4000);   // 網站沒回應不要讓播放器一直空白
+    try {
+      const res = await fetch(API_LIBRARY, { cache: "no-store", signal: stop.signal });
+      const data = res.ok ? await res.json() : null;
+      if (!data?.ok) return false;
+      sl.server = true;
+      sl.generated = typeof data.generated === "string" ? data.generated : null;
+      setRows(data.songs);
+      sl.recent = cleanKeys(data.recent);
+      return true;
+    } catch {
+      return false;      // 這個網站沒有譜庫:只列內建的譜
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
   setRows([]);
   const ready = (async () => {
     const restoring = folders?.restore().catch(() => {});   // 跟問網站同時進行
-    if (CAN_ASK) {
-      const stop = new AbortController();
-      const timer = setTimeout(() => stop.abort(), 4000);   // 網站沒回應不要讓播放器一直空白
-      try {
-        const res = await fetch(API_LIBRARY, { cache: "no-store", signal: stop.signal });
-        const data = res.ok ? await res.json() : null;
-        if (data?.ok) {
-          sl.server = true;
-          sl.generated = typeof data.generated === "string" ? data.generated : null;
-          setRows(data.songs);
-          sl.recent = cleanKeys(data.recent);
-        }
-      } catch { /* 這個網站沒有譜庫:只列內建的譜 */ }
-      clearTimeout(timer);
-    }
+    if (CAN_ASK) await fetchLibrary();
     if (!sl.server) sl.recent = localRecent();
+    inbox.hidden = !sl.server;
     await restoring;
     setRows();
     render();
   })();
+
+  // 收進譜庫:等網站搬完(連不到放下載的電腦時網站自己會放棄),顯示它回的那句話
+  async function pullInbox() {
+    inbox.disabled = true;
+    inboxNote.hidden = false;
+    inboxNote.classList.remove("is-warn");
+    inboxNote.textContent = "正在收進譜庫…";
+    const stop = new AbortController();
+    const timer = setTimeout(() => stop.abort(), 90000);
+    try {
+      const res = await fetch(API_INBOX, { method: "POST", cache: "no-store", signal: stop.signal });
+      const data = await res.json().catch(() => null);
+      const text = typeof data?.msg === "string" && data.msg ? data.msg
+        : typeof data?.err === "string" ? `沒收進來：${data.err}` : `沒收進來（網站回 ${res.status}）`;
+      inboxNote.textContent = text.slice(0, 300);
+      inboxNote.classList.toggle("is-warn", !data?.ok);
+      if (data?.moved?.length || data?.already?.length) {
+        await fetchLibrary();
+        setRows();
+        render();
+      }
+    } catch (error) {
+      inboxNote.textContent = stop.signal.aborted ? "等太久沒有回應，這次先停下來" : `沒收進來：${error?.message ?? error}`;
+      inboxNote.classList.add("is-warn");
+    } finally {
+      clearTimeout(timer);
+      inbox.disabled = false;
+    }
+  }
 
   // ── 畫清單 ─────────────────────────────────────────────────
   // 最近打開、最新加入的一行:記的是某一份,點了開那一份;有好幾份的寫是第幾份
@@ -363,6 +405,7 @@
     setRows();
     if (dialog.open) render();
   });
+  inbox.addEventListener("click", pullInbox);
   one("#folder-add").addEventListener("click", async () => {
     try {
       await folders.add();

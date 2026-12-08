@@ -81,9 +81,10 @@ the fretboard and fingering chart, the help dialog, layout overflow, and console
 Additional song-specific checks run when `scores/expected.json` describes a Guitar Pro test file;
 those files are not included in this repository for copyright reasons.
 
-### Sample score
+### Sample scores
 
-`scores/Ode_to_Joy_Demo.musicxml`: *Ode to Joy (Demo)* (Ludwig van Beethoven, piano, G major concert pitch, public domain).
+- `scores/Ode_to_Joy_01_Guitar.gp`: *Ode to Joy (Guitar La-Shape)* (Ludwig van Beethoven, public domain) — 3-track guitar arrangement (Lead Guitar in C-major 5th–8th fret La-shape, Rhythm Guitar, Bass).
+- `scores/Ode_to_Joy_Demo.musicxml`: *Ode to Joy (Demo)* (Ludwig van Beethoven, piano, G major concert pitch, public domain).
 
 ### License
 
@@ -177,7 +178,8 @@ npm run check      # 先建置播放器,再用 Playwright 在 Google Chrome 中�
 
 ### 範例樂譜
 
-`scores/Ode_to_Joy_Demo.musicxml`:《快樂頌 Demo》(貝多芬,鋼琴音色、G 大調一般樂理、公共領域)。
+- `scores/Ode_to_Joy_01_Guitar.gp`:《快樂頌（吉他 La 型音階）》（貝多芬，公共領域），三軌吉他編曲版（C 大調第 5–8 格 La 型音階主吉他、節奏吉他、貝斯）。
+- `scores/Ode_to_Joy_Demo.musicxml`:《快樂頌 Demo》(貝多芬,鋼琴音色、G 大調一般樂理、公共領域)。
 
 ### 授權
 
