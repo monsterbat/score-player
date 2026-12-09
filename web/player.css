@@ -267,6 +267,8 @@ body {
    圖示和字之間固定 6px,大小固定,整排看起來才是同一個家族。 */
 .ic { width: 16px; height: 16px; flex-shrink: 0; }
 .btn, .toggle, .key-badge, .guide-btn { display: inline-flex; align-items: center; gap: 6px; }
+/* 上一行設了 display,會蓋掉 hidden 屬性;藏起來的按鈕要另外寫一次 */
+.btn[hidden], .key-badge[hidden], .guide-btn[hidden] { display: none; }
 
 .seg {
   padding: 6px 12px;

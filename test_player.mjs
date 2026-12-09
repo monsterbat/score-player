@@ -2524,6 +2524,7 @@ try {
       noDialog: !document.querySelector("dialog#guitars"),
       saveDisabled: document.querySelector("#guitars-save").disabled,
       dirtyHidden: document.querySelector("#guitars-dirty").hidden,
+      cancelGone: !document.querySelector("#guitars-cancel").getClientRects().length,
       below: document.querySelector("#guitar-editor").getBoundingClientRect().top > document.querySelector("#guitar-choices").getBoundingClientRect().bottom,
       // 兩塊分得開:中間至少拉開 24px,下面那塊底色跟上面的卡片不一樣
       gap: document.querySelector("#guitar-editor").getBoundingClientRect().top - document.querySelector("#guitar-choices").getBoundingClientRect().bottom,
@@ -2531,7 +2532,7 @@ try {
         && getComputedStyle(document.querySelector("#guitar-editor")).backgroundColor !== getComputedStyle(document.querySelector("#mixer")).backgroundColor,
     }));
     check(`我的吉他:新增或修改直接排在選吉他的下面,兩塊拉開 ${Math.round(editorUi.gap)}px、底色不同,沒改之前「存好」按不下去(${JSON.stringify(editorUi)})`,
-      editorUi.inline && editorUi.noDialog && editorUi.saveDisabled && editorUi.dirtyHidden && editorUi.below && editorUi.gap >= 24 && editorUi.tint, JSON.stringify(editorUi));
+      editorUi.inline && editorUi.noDialog && editorUi.saveDisabled && editorUi.dirtyHidden && editorUi.cancelGone && editorUi.below && editorUi.gap >= 24 && editorUi.tint, JSON.stringify(editorUi));
     // 改了再取消,回到存好的樣子
     await gp.fill("#guitar-list .guitar-card:first-child .guitar-name", "改一下");
     const dirtyShown = await gp.evaluate(() => !document.querySelector("#guitars-dirty").hidden && !document.querySelector("#guitars-save").disabled);
@@ -2778,7 +2779,8 @@ try {
     const stored = await np.evaluate(() => localStorage.getItem("scorePlayerRecent"));
     check("沒有譜庫入口:最近打開記在瀏覽器,不送到伺服器",
       (stored ?? "").includes("b:") && libraryStore.posts === postsBefore, `${stored} / ${libraryStore.posts - postsBefore}`);
-    check("沒有譜庫入口:看不到「收進譜庫」", await np.$eval("#inbox-pull", (b) => b.hidden));
+    // 看畫面上有沒有,不是看 hidden 屬性:.btn 自己設了 display,hidden 屬性會被蓋掉(12-09 線上版就這樣露出來)
+    check("沒有譜庫入口:畫面上看不到「收進譜庫」", !(await np.isVisible("#inbox-pull")));
     check("沒有譜庫入口:沒有 JS 錯誤", npErrs.length === 0, npErrs.join(" | "));
     await ctx.close();
   }
