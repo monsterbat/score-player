@@ -83,7 +83,7 @@ those files are not included in this repository for copyright reasons.
 
 ### Sample scores
 
-- `scores/Ode_to_Joy_01_Guitar.gp`: *Ode to Joy (Guitar La-Shape)* (Ludwig van Beethoven, public domain) — 3-track guitar arrangement (Lead Guitar in C-major 5th–8th fret La-shape, Rhythm Guitar, Bass).
+- `scores/Ode_to_Joy_01_Guitar.gp`: *Ode to Joy (Guitar)* (Ludwig van Beethoven, public domain) — 3-track guitar arrangement (Lead Guitar in C major, Rhythm Guitar, Bass).
 - `test_scores/Ode_to_Joy_Piano.musicxml`: *Ode to Joy* for piano (Ludwig van Beethoven, G major, public domain). Used only by the automated tests; not bundled into the player.
 
 ### License
@@ -178,7 +178,7 @@ npm run check      # 先建置播放器,再用 Playwright 在 Google Chrome 中�
 
 ### 範例樂譜
 
-- `scores/Ode_to_Joy_01_Guitar.gp`:《快樂頌（吉他 La 型音階）》（貝多芬，公共領域），三軌吉他編曲版（C 大調第 5–8 格 La 型音階主吉他、節奏吉他、貝斯）。
+- `scores/Ode_to_Joy_01_Guitar.gp`:《快樂頌（吉他）》（貝多芬，公共領域），三軌吉他編曲版（C 大調主吉他、節奏吉他、貝斯）。
 - `test_scores/Ode_to_Joy_Piano.musicxml`:鋼琴版《快樂頌》(貝多芬,G 大調,公共領域)。只給自動測試用,不打包進播放器。
 
 ### 授權
