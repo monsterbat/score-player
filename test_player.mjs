@@ -41,6 +41,9 @@ if (!fs.existsSync(htmlPath)) throw new Error(`找不到播放器:${htmlPath}。
 fs.mkdirSync(path.join(root, "tmp"), { recursive: true });
 
 const html = fs.readFileSync(htmlPath);
+// 只給測試用的公版譜:鋼琴版快樂頌(沒有弦的軌、MusicXML、譜庫與資料夾的假檔都用它),不打包進播放器
+const PIANO = path.join(root, "test_scores", "Ode_to_Joy_Piano.musicxml");
+const scoreFile = (name) => [path.join(root, "scores", name), path.join(root, "test_scores", name)].find((f) => fs.existsSync(f));
 const guitarStore = { list: [], posts: 0 };
 // 假裝成有譜庫的網站:幾首假的歌,檔案都是公版的快樂頌(公開版也跑得了)。
 // serveRecent 平常關著:前面的檢查會一直換歌,最近打開一記下來,之後每開一頁都會先開那首,預設曲目就不是第一首了。
@@ -48,11 +51,11 @@ const libraryStore = {
   serveRecent: false, recent: [], posts: 0,
   songs: [
     { title: "測試歌甲", artist: "測試歌手", group: "zh", files: [
-      { name: "甲.musicxml", dir: "測試", url: "/_tool/test/Ode_to_Joy_Demo.musicxml", enc: "", added: "2099-01-02" },
-      { name: "甲-第二份.musicxml", dir: "測試/第二份", url: "/_tool/test/v2/Ode_to_Joy_Demo.musicxml", enc: "windows-1252", added: "2001-01-01" },
+      { name: "甲.musicxml", dir: "測試", url: "/_tool/test/Ode_to_Joy_Piano.musicxml", enc: "", added: "2099-01-02" },
+      { name: "甲-第二份.musicxml", dir: "測試/第二份", url: "/_tool/test/v2/Ode_to_Joy_Piano.musicxml", enc: "windows-1252", added: "2001-01-01" },
     ] },
     { title: "Test Song B", artist: "", group: "en", files: [
-      { name: "b.musicxml", dir: "", url: "/_tool/test/b/Ode_to_Joy_Demo.musicxml", enc: "", added: "2001-01-02" },
+      { name: "b.musicxml", dir: "", url: "/_tool/test/b/Ode_to_Joy_Piano.musicxml", enc: "", added: "2001-01-02" },
     ] },
     { title: "讀不到的歌", artist: "", group: "ja", files: [
       { name: "missing.gp5", dir: "", url: "/_tool/test/missing.gp5", enc: "", added: "" },
@@ -65,8 +68,8 @@ const server = http.createServer((request, response) => {
     response.end(html);
   } else if (request.url.startsWith("/scores/")) {
     // 給「網址帶譜進來」(?src=)測試用:只送 scores/ 底下的檔,取檔名那一段,不讓 ../ 跳出去
-    const file = path.join(root, "scores", path.basename(decodeURIComponent(request.url.slice(8))));
-    if (fs.existsSync(file)) response.writeHead(200).end(fs.readFileSync(file));
+    const file = scoreFile(path.basename(decodeURIComponent(request.url.slice(8))));
+    if (file) response.writeHead(200).end(fs.readFileSync(file));
     else response.writeHead(404).end();
   } else if (request.url.startsWith("/soundfonts/")) {
     // 高音質音源:專案 soundfonts/ 底下有才送(公開版沒帶這個 40MB 的檔,測試會改測「網站上沒有」那條路)
@@ -77,8 +80,8 @@ const server = http.createServer((request, response) => {
     } else response.writeHead(404).end();
   } else if (request.url.startsWith("/_tool/test/")) {
     // 譜庫的檔:只取檔名那一段,送 scores/ 底下同名的檔
-    const file = path.join(root, "scores", path.basename(decodeURIComponent(request.url)));
-    if (fs.existsSync(file)) response.writeHead(200).end(fs.readFileSync(file));
+    const file = scoreFile(path.basename(decodeURIComponent(request.url)));
+    if (file) response.writeHead(200).end(fs.readFileSync(file));
     else response.writeHead(404).end();
   } else if (request.url === "/api/score_library") {
     response.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({
@@ -90,7 +93,7 @@ const server = http.createServer((request, response) => {
     libraryStore.inboxPosts = (libraryStore.inboxPosts ?? 0) + 1;
     if (!libraryStore.songs.some((s) => s.group === "dl")) {
       libraryStore.songs.push({ title: "剛下載的歌", artist: "下載歌手", group: "dl", files: [
-        { name: "剛下載的歌.musicxml", dir: "我下載的譜", url: "/_tool/test/dl/Ode_to_Joy_Demo.musicxml", enc: "", added: "2099-01-03" },
+        { name: "剛下載的歌.musicxml", dir: "我下載的譜", url: "/_tool/test/dl/Ode_to_Joy_Piano.musicxml", enc: "", added: "2099-01-03" },
       ] });
       response.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({
         ok: true, state: "done", moved: [{ name: "剛下載的歌.musicxml", saved_as: "剛下載的歌.musicxml" }],
@@ -1692,22 +1695,22 @@ try {
   check(`指法表跟人工核對過的 9 個音相符(表上 ${chart.notes} 個音,${chart.range[0]}~${chart.range[1]})`,
     chart.bad.length === 0 && chart.notes === 34, JSON.stringify(chart.bad));
 
-  // 公版 Demo 曲:鋼琴音色、G 大調一般樂理、標註 Demo。
-  const demoIndex = songs.findIndex((label) => /ode to joy.*demo/i.test(label));
-  check("曲目清單有標註 Demo 的快樂頌", demoIndex >= 0 && /demo/i.test(songs[demoIndex]), songs.join(" / "));
-  // 只有一首曲子時(公開版),那首本來就是目前的曲子,不必切換。
-  if ((await snapshot()).songIndex !== demoIndex) {
-    await pickSong(page, demoIndex);
-  }
-  await page.waitForFunction((i) => window.scorePlayer.getSnapshot().songIndex === i, demoIndex, { timeout: 60000 });
+  // 公版範例曲:吉他版快樂頌(三軌吉他)。鋼琴版只留給測試,不打包進播放器。
+  const guitarDemo = songs.findIndex((label) => /ode to joy.*guitar/i.test(label));
+  check("內建曲目有吉他版快樂頌,沒有鋼琴版", guitarDemo >= 0 && !songs.some((label) => /ode to joy.*demo/i.test(label)), songs.join(" / "));
+  // 沒有弦的軌:用「開啟檔案」開鋼琴版
+  await page.setInputFiles("#score-file", PIANO);
+  await page.waitForFunction(() => window.at?.score?.tracks?.[0]?.playbackInfo?.program === 0
+    && window.at.score.tracks.length === 1 && window.scorePlayer.getSnapshot().ready, null, { timeout: 60000 });
   await rendered();
   const demoMeta = await page.evaluate(() => ({
     title: window.at.score.title,
     program: window.at.score.tracks[0]?.playbackInfo?.program ?? -1,
     tempo: window.at.score.tempo,
   }));
-  check(`快樂頌 Demo 使用鋼琴音色(program=${demoMeta.program},標題 ${demoMeta.title})`,
-    demoMeta.program === 0 && /demo/i.test(demoMeta.title), JSON.stringify(demoMeta));
+  check(`開啟檔案開鋼琴版快樂頌:鋼琴音色(program=${demoMeta.program},標題 ${demoMeta.title})`,
+    demoMeta.program === 0 && /ode\s*to\s*joy/i.test(demoMeta.title),
+    `${JSON.stringify(demoMeta)} 字碼 ${[...demoMeta.title].map((c) => c.charCodeAt(0).toString(16)).join(" ")}`);
 
   // 速度可大幅加速(不再卡在原速 150%,引擎上限 8 倍:88 BPM 可加速到 300+ BPM)
   await page.evaluate(() => window.scorePlayer.setSpeedBpm(300));
@@ -2590,8 +2593,8 @@ try {
       const s = window.scorePlayer.getSnapshot();
       return s.songKey === k && s.ready && document.querySelectorAll("#alphatab svg").length > 0;
     }, key, { timeout: 60000 });
-    const keyA1 = "n:/_tool/test/Ode_to_Joy_Demo.musicxml";
-    const keyA2 = "n:/_tool/test/v2/Ode_to_Joy_Demo.musicxml";
+    const keyA1 = "n:/_tool/test/Ode_to_Joy_Piano.musicxml";
+    const keyA2 = "n:/_tool/test/v2/Ode_to_Joy_Piano.musicxml";
 
     await sp.goto(base);
     await sp.waitForFunction(() => window.scorePlayer.getSnapshot().songKey?.startsWith("b:"), null, { timeout: 60000 });
@@ -2736,7 +2739,7 @@ try {
 
     // 從樂譜收藏頁點進來(?src=)的譜庫檔,一樣記進最近打開
     libraryStore.recent = [];
-    await sp.goto(`${base}?src=${encodeURIComponent("/_tool/test/v2/Ode_to_Joy_Demo.musicxml")}`);
+    await sp.goto(`${base}?src=${encodeURIComponent("/_tool/test/v2/Ode_to_Joy_Piano.musicxml")}`);
     await waitKey(keyA2);
     await sp.waitForTimeout(300);
     check("?src= 開的譜庫檔記進最近打開", libraryStore.recent[0] === keyA2, JSON.stringify(libraryStore.recent));
@@ -2803,7 +2806,7 @@ try {
     await fp.goto(base);
     await fp.waitForFunction(() => window.scorePlayer.getSnapshot().songKey?.startsWith("b:"), null, { timeout: 60000 });
     await fp.evaluate(async () => {
-      const bytes = await (await fetch("/scores/Ode_to_Joy_Demo.musicxml")).arrayBuffer();
+      const bytes = await (await fetch("/scores/Ode_to_Joy_Piano.musicxml")).arrayBuffer();
       const dir = await (await navigator.storage.getDirectory()).getDirectoryHandle("我的譜", { create: true });
       const put = async (d, name, data) => {
         const w = await (await d.getFileHandle(name, { create: true })).createWritable();
@@ -2852,8 +2855,8 @@ try {
     // 記不住資料夾的瀏覽器(Safari、Firefox 沒有選資料夾視窗):改用可以選資料夾的檔案框,只在這次有效
     const fixture = path.join(root, "tmp", "folder-fixture", "我的譜B");
     fs.mkdirSync(path.join(fixture, "子資料夾"), { recursive: true });
-    fs.copyFileSync(path.join(root, "scores", "Ode_to_Joy_Demo.musicxml"), path.join(fixture, "練習曲 丙.musicxml"));
-    fs.copyFileSync(path.join(root, "scores", "Ode_to_Joy_Demo.musicxml"), path.join(fixture, "子資料夾", "練習曲 丁.musicxml"));
+    fs.copyFileSync(PIANO, path.join(fixture, "練習曲 丙.musicxml"));
+    fs.copyFileSync(PIANO, path.join(fixture, "子資料夾", "練習曲 丁.musicxml"));
     const bp = await ctx.newPage();
     const bErrs = [];
     bp.on("pageerror", (e) => bErrs.push(e.message));
@@ -3005,19 +3008,22 @@ try {
       sessionStorage.setItem("__seeded", "1");
       // 舊版存過的紫色游標;記住的「看哪幾軌」比這份譜的軌數還多(檔案換過、軌變少)
       localStorage.setItem("scorePlayerLook", JSON.stringify({ cursorColor: "#9c36b5" }));
-      localStorage.setItem("scorePlayerTrackView", JSON.stringify({ "b:Ode_to_Joy_Demo.musicxml": { indices: [1], names: ["x"] } }));
+      localStorage.setItem("scorePlayerTrackView", JSON.stringify({ "n:/_tool/test/Ode_to_Joy_Piano.musicxml": { indices: [1], names: ["x"] } }));
     });
     const ap = await ctx.newPage();
     const aErrs = [];
     ap.on("pageerror", (e) => aErrs.push(e.message));
     await ap.goto(base);
     await ap.waitForFunction(() => window.scorePlayer?.getSnapshot().ready, null, { timeout: 60000 });
-    await ap.evaluate(() => window.scoreSongs.openKey("b:Ode_to_Joy_Demo.musicxml"));
-    await ap.waitForFunction(() => window.scorePlayer.getSnapshot().songKey === "b:Ode_to_Joy_Demo.musicxml" && window.scorePlayer.getSnapshot().ready, null, { timeout: 30000 })
+    // 只有一軌的鋼琴版(譜庫的假檔),記的卻是第 2 軌:alphaTab 排版出錯,要忘掉那筆重開
+    await ap.waitForFunction(() => window.scoreSongs.getState().server, null, { timeout: 30000 });
+    await ap.evaluate(() => window.scoreSongs.openKey("n:/_tool/test/Ode_to_Joy_Piano.musicxml"));
+    await ap.waitForFunction(() => window.scorePlayer.getSnapshot().songKey === "n:/_tool/test/Ode_to_Joy_Piano.musicxml" && window.scorePlayer.getSnapshot().ready, null, { timeout: 30000 })
       .catch(() => {});
     const opened = await ap.evaluate(() => ({ s: window.scorePlayer.getSnapshot(), view: JSON.parse(localStorage.getItem("scorePlayerTrackView") ?? "{}") }));
     check(`記住的「看哪幾軌」對不上這份譜:照樣打得開,那筆記錄丟掉(${opened.s.songKey}、${opened.s.overlay ?? "沒有錯誤"})`,
-      opened.s.songKey === "b:Ode_to_Joy_Demo.musicxml" && !opened.s.overlay && !opened.view["b:Ode_to_Joy_Demo.musicxml"], JSON.stringify(opened));
+      opened.s.songKey === "n:/_tool/test/Ode_to_Joy_Piano.musicxml" && !opened.s.overlay && !opened.view["n:/_tool/test/Ode_to_Joy_Piano.musicxml"],
+      JSON.stringify({ view: opened.view, shown: opened.s.shownTracks }));
     check(`舊版存的紫色游標不沿用(${opened.s.cursorColor})`, opened.s.cursorColor === "#e03131", opened.s.cursorColor);
     await ap.waitForFunction(() => window.scorePlayer.getSnapshot().playerReady, null, { timeout: 30000 });
     await ap.waitForTimeout(500);
